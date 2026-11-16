@@ -1,0 +1,10 @@
+import {mkdir} from 'node:fs/promises';
+import {createServer as httpServer} from 'node:http';
+import {createServer as viteServer} from 'vite';
+import {tsImport} from 'tsx/esm/api';
+import {localDatabase} from '../server/local-db.mjs';
+await mkdir('.local',{recursive:true});const DB=localDatabase('.local/open-court.sqlite');
+const {api}=await tsImport('../server/api.ts',import.meta.url);
+const backend=httpServer(async(req,res)=>{try{let body='';for await(const chunk of req){body+=chunk;if(body.length>24000){res.writeHead(413);res.end();return;}}const request=new Request('http://'+req.headers.host+req.url,{method:req.method,headers:req.headers,body:req.method==='POST'?body:undefined});const response=await api(request,{DB});res.writeHead(response.status,Object.fromEntries(response.headers));res.end(await response.text());}catch(e){console.error(e);res.writeHead(500);res.end();}});
+backend.listen(5174,'127.0.0.1');const vite=await viteServer();await vite.listen();vite.printUrls();
+process.on('SIGINT',async()=>{await vite.close();backend.close();DB.raw.close();process.exit(0);});

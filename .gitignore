@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.local/
+.sites-runtime/
+.wrangler/
+outputs/
+.env*
+!.env.example
+*.tsbuildinfo

@@ -1,0 +1,101 @@
+# Open Court
+
+A standalone, mobile-first pickleball doubles open-play app. No club branding, subscriptions, payment integrations, player accounts, or external service keys.
+
+## What's included
+
+- Host setup with 1–8 courts, a roster, 11/15/21 win-by-two or timed scoring, and an optional deterministic seed.
+- Six-character join codes, locally rendered QR codes, anonymous device identities and secure one-use links for host-added players.
+- Fair court allocation first, then skill grouping, team balancing and partner/opponent variety.
+- Late arrivals, breaks and departures. Changes to availability take effect in the next round; existing assignments remain visible.
+- Participant submissions, opposing-team confirmation/dispute, host corrections and an activity record.
+- Live views that automatically synchronise every three seconds while visible. Connection status is shown, with immediate refresh on focus or reconnection. Ended sessions stop polling.
+- Session summaries, history, CSV export, modest internal skill adjustments, and a local sample session.
+
+## Free implementation and architecture
+
+The supplied specification suggested Supabase. This implementation instead uses Sites' built-in Cloudflare D1 database and a server Worker so the deployed app needs no separate Supabase account, paid service, billing configuration or API key. It uses React, TypeScript, Vite and Tailwind CSS. Data is persisted server-side, not in browser storage.
+
+The equivalent of database RLS is enforced at the only access boundary: the server API. The database is never exposed to browsers. Authentication and authorisation are documented in `SECURITY.md`.
+
+Automatic synchronisation uses three-second polling, not Supabase Realtime or WebSockets. This keeps the MVP self-contained and requires no external realtime provider. Connectivity is required to save changes. The app does not promise unlimited hosting capacity; platform usage limits still apply. No paid subscriptions or resources have been provisioned for this app.
+
+The full collaborative app needs its Worker and D1 database. A static-only host can serve the client, but cannot provide secure shared sessions on its own.
+
+## Run locally
+
+Requirements: Node.js 24+ (for built-in SQLite), pnpm 11.25.0.
+
+```sh
+pnpm install
+pnpm dev
+```
+
+Open `http://127.0.0.1:5173`. Vite serves the React app and proxies `/api` to the local backend on port 5174. Development binds to loopback only. The first start applies checked-in migrations to `.local/open-court.sqlite`; later starts retain sessions. Use separate browser profiles/devices for different identities. Tabs within one browser share the same identity by design.
+
+On Windows, background launchers should use hidden windows. The normal `pnpm dev` command can run in a terminal; stop it with Ctrl+C.
+
+## Verify
+
+```sh
+pnpm test
+pnpm typecheck
+pnpm simulate 17 3 20 example-seed
+pnpm build
+```
+
+Tests cover 8,880 fixed-roster rounds (all 4–40 player counts, all 1–8 court counts, 30 rounds per case), deterministic selection, balanced teams, partner rotation, changing availability and courts, score validity and rating recalculation. API tests use the real request handlers and an in-memory SQLite adapter with actual conditional updates. They cover identities, cross-site protections, participant restrictions, host-only actions, player claims, recovery, concurrent joins, duplicate round starts, duplicate results and conflicting confirmations.
+
+The local SQLite adapter exercises the same SQL and atomic revision checks as D1. Hosted infrastructure still needs a deployment smoke check; local tests are not a proof of Cloudflare's operational availability.
+
+## Deploy with Sites
+
+The existing project is declared in `.openai/hosting.json`. Keep its `project_id` unchanged for updates. `d1: "DB"` asks Sites to provision and bind the database. No runtime secrets are needed.
+
+1. Run tests and type checking.
+2. Build using the Sites `build-site.mjs` helper (or `pnpm build` standalone).
+3. Synchronise source and package using Sites' `site-workflow.mjs` helper, supplying credentials on hidden stdin, never in files or command arguments.
+4. Save the resulting pushed commit and archive, then deploy that saved version. Sites applies the checked-in Drizzle migrations before publishing the Worker.
+5. To allow players to join without a ChatGPT account, the Site must permit public visitors. Session data still requires the code and membership. Host access uses a separate private identity or recovery secret.
+
+The build emits `dist/server/index.js`, a self-contained Worker with the client assets embedded, and `dist/.openai/hosting.json`. The packaging helper includes `drizzle/` under the artifact's metadata directory. Keep `dist/`, `.local/`, credentials and runtime caches out of source control.
+
+For a separately managed Cloudflare deployment, bind a D1 database as `DB`, apply the `drizzle/*.sql` migrations in journal order, and deploy the generated Worker with a current compatibility date. This route needs your own Cloudflare account and remains subject to its free-tier limits. No external account is required for the supplied Sites deployment.
+
+## Schema changes
+
+Edit `db/schema.ts`, then run `pnpm db:generate`. Review the generated SQL and metadata and commit both. Existing applied migrations are immutable; create a new migration for subsequent changes. Do not create/alter tables during hosted requests. The local development adapter applies migrations once and records their names.
+
+## Scheduling model
+
+`src/engine/scheduler.ts` is independent of React, HTTP and storage.
+
+For each eligible round, a player earns an expected opportunity of `allocated seats / ready players`. An actual assignment costs one opportunity. Selection orders accumulated opportunity credit, consecutive rests, last round played, waiting time and a seeded tie-break. Skills are not read until the entire playing group is selected. For a fixed roster, allocated game counts differ by at most one. If at least half the roster can play, no player rests for two consecutive rounds under the fixed-roster model.
+
+New arrivals start with zero credit and only accrue eligible opportunities after joining. Breaks and departures do not accrue games, rests or credit. Returning players retain their previously earned credit; consecutive-rest streaks reset when becoming available again. No incumbent is made to equalise lifetime game totals with a late arrival.
+
+Selected players are sorted by skill and divided into adjacent groups of four, minimising total within-group squared skill spread in one dimension. The engine enumerates all three doubles partnerships per group, minimises team imbalance first and uses recorded partner/opponent repeats next. Equal choices use seeded randomness. Diversity is a lower priority, so a clearly better-balanced team can recur. This is a deterministic grouping heuristic, not an exhaustive global search over all history-aware partitions.
+
+Confirmed results replay chronologically from starting estimates. Each match changes a player's estimate by at most 0.08, bounded to 1.0–6.0. Corrections re-run this calculation, so they cannot apply changes twice. Estimates are internal and are not official DUPR ratings.
+
+“Played” in the UI means allocated playing opportunities. A voided match retains its allocation for fairness but contributes no rating adjustment. The session summary explains this distinction.
+
+## Operational boundaries
+
+- Up to 200 roster entries, 8 courts and 300 rounds per session; exhaustive fixed-roster tests cover 4–40 players.
+- Up to 20 sessions per anonymous identity per day. This is a basic abuse limit, not a comprehensive anti-bot service.
+- Each device can own one player entry per session. Host-added players can play without a phone; the host can record their scores.
+- A host recovery link grants full host access. Save it privately. Recovery moves host authority to the recovering device; the old device's host role is removed.
+- Clearing browser cookies loses the anonymous player identity. Host recovery can restore host authority; there is no account-based player recovery or cross-device player transfer in this MVP.
+- Sessions have no automatic expiry or public directory. Anyone with the join code can enter an active session and see its roster/results. Do not use sensitive information as a display name.
+- An ended session is read-only. There is no session reopening or deletion flow in this MVP.
+
+## Source map
+
+`src/engine/` — scheduling, domain rules and serialisable types.  
+`server/api.ts` — anonymous identities, authorisation, input validation and atomic D1 writes.  
+`server/local-db.mjs` — local SQLite adapter.  
+`src/main.tsx`, `src/styles.css` — responsive UI and QR codes.  
+`db/`, `drizzle/` — schema and migrations.  
+`tests/` — fairness simulations and API security/concurrency tests.  
+`scripts/` — development server, Worker bundling and simulation CLI.
