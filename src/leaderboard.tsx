@@ -6,7 +6,7 @@ const visibilityNames={full:'Full leaderboard',top_half:'Top half only',none:'Hi
 export function LeaderboardVisibilityField({value,onChange,disabled=false}:{value:LeaderboardVisibility;onChange:(value:LeaderboardVisibility)=>void;disabled?:boolean}){
  return <div className="leaderboard-visibility-field"><label>Leaderboard shown to players<select value={value} disabled={disabled} onChange={e=>onChange(e.target.value as LeaderboardVisibility)}>
   <option value="top_half">Top half only</option><option value="full">Full leaderboard</option><option value="none">Host only</option><option value="off">Off for everyone</option>
- </select></label><p>{value==='off'?'No leaderboard is displayed.':'The host sees all standings.'} Match scores and playing history stay visible.</p>{value==='top_half'&&<p>Half of ranked players, rounded up. Tied groups that cross halfway stay hidden until the tie is resolved.</p>}</div>;
+ </select></label><p>{value==='off'?'No leaderboard is displayed.':'Hosts and co-hosts see all standings.'} Match scores and playing history stay visible.</p>{value==='top_half'&&<p>Half of ranked players, rounded up. Tied groups that cross halfway stay hidden until the tie is resolved.</p>}</div>;
 }
 
 export function LeaderboardControls({view,busy,onChange}:{view:View;busy:boolean;onChange:(value:LeaderboardVisibility)=>void}){
@@ -27,6 +27,6 @@ export function Leaderboard({view,busy,onVisibility}:{view:View;busy:boolean;onV
    </summary><div className="leaderboard-row-detail"><span>{row.games} confirmed {row.games===1?'game':'games'}</span><span>{row.pointsFor} points for · {row.pointsAgainst} against</span><span>Point difference: {row.pointsFor-row.pointsAgainst>0?'+':''}{row.pointsFor-row.pointsAgainst}</span></div></details></li>;
   })}</ol></>:<div className="leaderboard-empty"><Trophy size={28}/><p>{board.hasResults?'Standings are still taking shape. Leaders will appear as more results are confirmed.':'The leaderboard starts with the first confirmed results.'}</p></div>}
   {board.cutoffTied&&board.entries.length>0&&<p className="leaderboard-footnote">Some places are still tied. More leaders will appear as those ties resolve.</p>}
-  <details className="leaderboard-rules"><summary>How rankings work</summary><p>Win percentage first, then average point difference per game. Equal results share a rank.</p><p>Only confirmed games count. Timed draws count as a game but not a win. Rests, breaks, pending scores and voided games do not count. Players need one confirmed game to be ranked.</p><p>Win % = wins ÷ games. Avg ± = (points for − points against) ÷ games. Ranking uses full precision.</p><a href="https://www.pickleheads.com/guides/complete-round-robin-guide" target="_blank" rel="noreferrer">Based on Pickleheads’ published Gauntlet standings rules <span aria-hidden="true">↗</span></a></details>
+  <details className="leaderboard-rules"><summary>How rankings work</summary><p>Win percentage first, then average point difference per game. Equal results share a rank.</p><p>Only confirmed games count. Timed draws count as a game but not a win. Rests, breaks, pending scores and voided games do not count. Players need one confirmed game to be ranked.</p><p>Win % = wins ÷ games. Avg ± = (points for − points against) ÷ games. Ranking uses full precision.</p></details>
  </section>;
 }

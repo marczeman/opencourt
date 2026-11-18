@@ -1,4 +1,4 @@
-import {applyAction,AppError,cleanName,makePlayer,publicView,settings,leaderboardVisibility,playOptions} from '../src/engine/session';
+import {applyAction,AppError,cleanName,makePlayer,publicView,settings,leaderboardVisibility,playOptions,normaliseSession} from '../src/engine/session';
 import {refreshPlan} from '../src/engine/plan';
 import type {Session,Action} from '../src/engine/types';
 export interface Statement {bind(...values:unknown[]):Statement;first<T>():Promise<T|null>;run():Promise<{meta:{changes:number}}>}
@@ -48,39 +48,30 @@ export async function api(request:Request,env:{DB:Database}):Promise<Response>{
   const match=/^\/api\/sessions\/([A-Z2-9]{6})(?:\/(action|claim-link|claim|recover))?$/.exec(path);
   if(!match)throw new AppError('Not found.',404);
   const [,code,operation]=match;
-  async function read(){const row=await env.DB.prepare('SELECT code,state,revision FROM sessions WHERE code = ?').bind(code).first<Row>();if(!row)throw new AppError('No session found. Check the six-character code.',404);return{row,s:JSON.parse(row.state) as Session};}
+  async function read(){const row=await env.DB.prepare('SELECT code,state,revision FROM sessions WHERE code = ?').bind(code).first<Row>();if(!row)throw new AppError('No session found. Check the six-character code.',404);return{row,s:normaliseSession(JSON.parse(row.state) as Session)};}
   let{row,s}=await read();
   if(request.method==='GET'){
    if(operation)throw new AppError('Not found.',404);
-   const member=s.host===actor||s.players.some(p=>p.owner===actor);
-   if(!member)return json({lobby:{code,title:s.title,count:s.players.length,status:s.status}});
    return json({session:publicView(s,actor,row.revision)});
   }
   if(!operation)throw new AppError('Not found.',404);
   let extra:Record<string,string>={};
   if(operation==='action'){
-   if(body.type!=='join'&&body.revision!==row.revision)throw new AppError('The session has updated. Review the latest view and try again.',409);
-   // Joins may retry after a competing join. Commands with visible side effects never silently retry.
-   for(let attempt=0;attempt<5;attempt++){
+   if(body.revision!==row.revision)throw new AppError('The session has updated. Review the latest view and try again.',409);
     const next=applyAction(s,actor,body);
     const result=await env.DB.prepare('UPDATE sessions SET state = ?, revision = revision + 1 WHERE code = ? AND revision = ?').bind(JSON.stringify(next),code,row.revision).run();
     if(result.meta.changes)return json({session:publicView(next,actor,row.revision+1)});
-    if(body.type!=='join')throw new AppError('Another device updated this session. Review the latest view and try again.',409);
-    ({row,s}=await read());
-   }
-   throw new AppError('The session is busy. Please try joining again.',409);
+    throw new AppError('Another device updated this session. Review the latest view and try again.',409);
   }else if(operation==='claim-link'){
-   if(s.host!==actor)throw new AppError('Only the host can create player links.',403);
+   if(s.host!==actor)throw new AppError('Only the session owner can create co-host links.',403);
    if(body.revision!==row.revision)throw new AppError('The roster has changed. Try again.',409);
-   if(s.status==='ended')throw new AppError('This session has ended.');
-   const player=s.players.find(p=>p.id===body.playerId);if(!player||player.owner)throw new AppError('This player already has a connected device, or is not on the roster.',409);
-   const secret=token();player.claimHash=await hash(secret);extra={claim:secret,playerId:player.id};
+   const player=s.players.find(p=>p.id===body.playerId);if(!player||player.cohost||player.owner===s.host)throw new AppError('Choose a roster player who is not already a host.',409);
+   const secret=token();player.claimHash=await hash(secret);player.claimRole='cohost';extra={claim:secret,playerId:player.id};
   }else if(operation==='claim'){
-   if(s.status==='ended')throw new AppError('This session has ended.');
-   if(s.players.some(p=>p.owner===actor))throw new AppError('This device already belongs to a player in this session.',409);
+   if(s.players.some(p=>p.owner===actor&&p.id!==body.playerId))throw new AppError('This device already belongs to another player in this session.',409);
    const player=s.players.find(p=>p.id===body.playerId),digest=await hash(String(body.secret||''));
-   if(!player||player.owner||!player.claimHash||digest!==player.claimHash)throw new AppError('This player link is invalid or has already been used.',403);
-   player.owner=actor;delete player.claimHash;
+   if(!player||!player.claimHash||player.claimRole!=='cohost'||digest!==player.claimHash)throw new AppError('This co-host link is invalid, expired or already used. Ask the host for a new link.',403);
+   player.owner=actor;player.cohost=true;delete player.claimHash;delete player.claimRole;s.audit.push({at:Date.now(),action:'cohost',detail:`${player.name} joined as co-host`});
   }else if(operation==='recover'){
    if(await hash(String(body.secret||''))!==s.recoveryHash)throw new AppError('That host recovery link is not valid.',403);s.host=actor;s.audit.push({at:Date.now(),action:'recovery',detail:'Host access restored on a device'});
   }

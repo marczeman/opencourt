@@ -2,7 +2,7 @@ import type {Player,Round,Match,PlayMode} from './types';
 export function random(seed:string){let h=2166136261;for(const c of seed)h=Math.imul(h^c.charCodeAt(0),16777619);return()=>{h+=0x6D2B79F5;let t=Math.imul(h^(h>>>15),1|h);t^=t+Math.imul(t^(t>>>7),61|t);return((t^(t>>>14))>>>0)/4294967296;};}
 const pair=(a:string,b:string)=>[a,b].sort().join('|');
 // Selection is finished before skill or pairing optimisation: quality never buys court time.
-export function schedule(players:Player[],courts:number,history:Round[],seed:string,now:number,mode:PlayMode='gauntlet'):Round {
+export function schedule(players:Player[],courts:number,history:Round[],seed:string,now:number,mode:PlayMode='auto_skill'):Round {
  const ready=players.filter(p=>p.status==='ready');
  const capacity=Math.min(Math.floor(ready.length/4),courts)*4;
  if(capacity<4)throw new Error('At least four ready players are needed to start a round.');

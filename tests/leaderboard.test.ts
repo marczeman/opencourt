@@ -9,7 +9,7 @@ function fixture(matches:{teams:[string[],string[]];score:[number,number];status
 }
 const game=(a:string,b:string,score:[number,number],status:Match['status']='confirmed')=>({teams:[[...a],[...b]] as [string[],string[]],score,status});
 
-test('Gauntlet standings use win percentage before average point difference, with shared ranks',()=>{
+test('Leaderboard standings use win percentage before average point difference, with shared ranks',()=>{
  const s=fixture([game('ab','cd',[11,10]),game('ae','cf',[11,6]),game('be','df',[11,1]),game('gh','ac',[11,10])]);
  const rows=calculateLeaderboard(s),at=(id:string)=>rows.find(r=>r.playerId===id)!;
  assert.deepEqual(rows.map(r=>r.playerId),['e','b','g','h','a','c','d','f']);

@@ -1,50 +1,47 @@
 # Access and consistency policy
 
-The D1 database has a server-only binding. There is no browser database key, public SQL interface, or client-chosen administrative flag.
+The D1 database has a server-only binding. There is no browser database key, public SQL interface or client-chosen administrative flag.
 
-## Anonymous identity
+## Anonymous identity and session links
 
-`POST /api/identity` issues 256 random bits in an HttpOnly, SameSite=Lax cookie. HTTPS adds Secure. The identity lasts 180 days in that browser. Only the SHA-256 digest is retained in session records. Responses never expose identity digests, host identity, recovery digests, player claim digests, or score actor identities.
+`POST /api/identity` automatically issues a 256-bit anonymous identity in an HttpOnly, SameSite=Lax cookie, with Secure on HTTPS. Only its SHA-256 digest is retained in session records. Opening a session link or entering a code immediately displays the session; no display name, registration or roster membership is required. Opening a link does not add a player to the roster.
 
-Anonymous identities are not verified real-world identities. A new browser profile can create another identity. Duplicate display names within a session are rejected, but this is not identity verification.
+Anyone with the code can inspect all rounds and save or correct any current-round score. This is intentionally a shared courtside score sheet: a viewer is not restricted to a specific team. A host or co-host validates saved scores by advancing or ending the round. Anonymous identities are not verified real-world identities.
 
 ## Permission matrix
 
 | Operation | Authority |
 | --- | --- |
-| Create a session | Any anonymous device identity, subject to basic daily limit |
-| See title/count before joining | Possession of session code |
-| Read roster, assignments, results | Session host or a joined player |
-| Join | Active session code and an identity without an existing player entry |
-| Start rounds, add roster entries, update courts/scoring/title, end | Stored host identity only |
-| Change availability | Stored host or the owner of that player entry |
-| Submit result | Owner of a player actually allocated to that match |
-| Confirm/dispute | Owner of a player on the opposing team; cannot be submitter |
-| Override/void | Stored host; explanation required and recorded |
-| Change leaderboard visibility, including after ending | Stored host identity only |
-| Read leaderboard | Host sees all; players receive only rows permitted by the saved visibility setting |
-| Create one-use player link | Host, for an unclaimed roster entry |
-| Claim player entry | Possession of separate 256-bit one-use secret, unused and matching player |
-| Recover host access | Possession of separate 256-bit recovery secret |
+| Read roster, current/future assignments and history | Any device with the session code |
+| Save or correct a non-void current game score | Any anonymous device with the code, until advancement or ending |
+| Start/advance/end, manage roster/availability/settings | Host or explicitly granted co-host |
+| Correct or void earlier results, including after ending | Host or co-host; explanation recorded |
+| Change leaderboard visibility | Host or co-host, including after ending |
+| Read leaderboard | Managers see all unless off; viewers receive the configured rows or no board |
+| Create, replace or revoke co-host links/access | Session owner only |
+| Claim a co-host link | Possession of its separate 256-bit, explicitly privileged, one-use secret |
+| Recover owner access | Possession of the separate owner recovery secret |
 
-The six-character join code is never an administrator credential. Host recovery and player claim secrets are carried in URL fragments so normal HTTP requests and referrer headers do not contain them. They are submitted to same-origin endpoints and removed from the address bar after use. Host recovery secrets are stored only on the creating/recovering browser and in hashed form on the server. Treat any copied recovery URL as a password.
+Co-hosts are stored against a roster player and anonymous device identity. The owner creates a private link from that player's menu. Creating a replacement invalidates the unused prior link. Claiming consumes the secret and grants manager authority. Revocation removes authority and invalidates any pending invitation. Former ordinary player links without an explicit co-host role do not become admin links after an upgrade; the owner must issue a new link. Existing ordinary player identities retain viewer permissions only.
 
-## Writes and race conditions
+Co-hosts cannot issue more co-host invitations, revoke other co-hosts or obtain the owner recovery secret. All role checks use stored identity and explicit server state; supplied role flags and player IDs cannot grant authority.
 
-Every session mutation uses an atomic D1 update conditioned on the stored revision. A competing write receives HTTP 409 and must refresh. Commands do not blindly retry. Independent joins alone are retried against a new snapshot, up to five attempts, with membership and duplicate-name checks rerun each time.
+Secrets are carried in URL fragments, submitted only to same-origin endpoints and removed from the address bar after use. Response views exclude actor identities, owner/claim/recovery digests and invitation roles. Recovery transfers owner authority to the recovering device. Keep private links private; the general code never grants manager access.
 
-Scores carry an additional match version checked server-side. A result can move from playing to pending once. Only an opposing participant can move pending to confirmed/disputed. Completed results cannot be resubmitted. The host must explicitly override with a note. No new round starts until all prior matches are confirmed or void. Ending requires no unresolved match and blocks later mutations, apart from restoring host identity and changing leaderboard visibility. These exceptions cannot change match results.
+## Writes, validation and corrections
 
-All scores and settings are validated on the server. Each round retains its scoring format even if session settings later change. Ratings are derived by chronological replay rather than applied as an unguarded additive update.
+Every mutation uses a D1 conditional update against the session revision. Competing writes receive HTTP 409 and refresh; they are never silently retried. Scores additionally require the exact match version. The editor retains the version it opened, so a background update cannot silently make a stale edit current. Simultaneous score edits, advances and invitation claims commit at most once.
 
-Leaderboard calculations and row filtering happen inside `publicView` on every API response. Hidden mode returns no leaderboard; top-half mode omits lower ranks and does not return a hidden player's personal rank. The server chooses host access from the stored identity, never a client role flag. Existing match history remains shared with session members, so this is a leaderboard presentation policy, not a promise that rankings cannot be reconstructed from scores. Previously viewed or exported standings cannot be recalled when visibility changes.
+Viewer submissions set a current score to pending. Anyone with the code may correct it while that round remains open. Hosts can record validated results directly. Advancing or ending requires every scored game to have a saved valid result or a host void. In the same transaction it validates pending results, recalculates estimates, then generates the next skill-based round. The server rejects viewer changes to any earlier round and all viewer score writes after ending. Voided matches can only be restored by a manager.
 
-Jumble plans are server-generated and stored with the session revision. Future assignments are readable by all session members but cannot receive scores. Only the host can start the next planned round. Plans use cloned fairness counters; actual opportunities are counted only at activation. Roster/settings changes rebuild future assignments without modifying started rounds. The server enforces the 1–50-round plan limit, prevents mode changes after starting, rejects score operations on unscored rounds, and completes unscored games without fabricated results when advancing or ending. Leaderboard `off` returns no board even for the host.
+Historical corrections update the specified score, standings, audit trail and derived current estimates. Later round assignments, scores, statuses, match versions and court-time counters stay unchanged. Rating replay may inform newly generated Auto Skill Match rounds, but never regenerates an already started round. Ended sessions remain inspectable; managers may correct scores and change leaderboard visibility, but cannot resume play or change the roster.
 
-## Browser boundary
+Auto Skill Match always requires score recording. Legacy mode names are normalised on read; previously started unscored rounds retain their original score policy. Jumble can disable scores; such games become completed with no fabricated result or rating movement. Future Jumble assignments are stored, visible to everyone and never scoreable before starting. Roster/settings changes rebuild only future rounds. Mode changes are rejected after the first round starts.
 
-POST requests require a custom same-origin request header. When supplied, Origin must match the request origin. No cross-origin API access is enabled. The browser cannot forge a different player's stored actor identity using player IDs, role flags or request fields. API responses are no-store. The published Worker supplies a CSP, nosniff, and no-referrer headers. User text is rendered through React escaping; no user-provided HTML is injected.
+Leaderboard calculations and filtering happen in every server response. Full, top half, host-only and off settings control the displayed board. Match history remains visible to everyone with the code and can be used to reconstruct standings independently. Previously viewed or exported standings cannot be recalled.
 
-## Limits
+## Browser boundary and limits
 
-This is an MVP security design, not an external penetration audit. Public join codes are intentionally shareable and have no password or approval lobby. Anonymous identities make strong anti-abuse and account recovery difficult; sessions are capped and create requests have a basic per-identity quota. Infrastructure-level rate limiting and retention policies can be added if public use grows. There are no paid anti-bot services or third-party analytics.
+POSTs require a custom same-origin header; supplied Origin must match. Cross-origin API access is disabled. Responses are no-store. The Worker supplies CSP, nosniff and no-referrer headers; React escapes user text. All score, mode and setting validation also runs server-side.
+
+Sessions allow up to 200 roster players, eight courts, 300 started rounds and 50 planned Jumble rounds. Identity creation is anonymous; the per-device daily session limit is a basic abuse limit, not a complete anti-bot system. There is no public session directory, password lobby, account recovery, paid anti-bot service or third-party analytics. Codes are intentionally shareable. Do not put sensitive personal information in names or notes. This is an MVP security design, not an external penetration audit.

@@ -1,13 +1,13 @@
 export type Availability='ready'|'break'|'left';
 export type Scoring='11'|'15'|'21'|'timed';
-export type PlayMode='gauntlet'|'jumble';
+export type PlayMode='auto_skill'|'jumble';
 export type LeaderboardVisibility='full'|'top_half'|'none'|'off';
 export interface LeaderboardEntry {playerId:string;rank:number;games:number;wins:number;losses:number;draws:number;pointsFor:number;pointsAgainst:number;winPercentage:number;averagePointDifference:number}
 export interface LeaderboardView {entries:LeaderboardEntry[];hasResults:boolean;cutoffTied:boolean}
-export interface Player {id:string;name:string;owner?:string;claimHash?:string;initialSkill:number;skill:number;status:Availability;joinedRound:number;played:number;rested:number;eligible:number;credit:number;consecutiveRests:number;lastPlayed:number;waitingSince:number}
+export interface Player {id:string;name:string;owner?:string;claimHash?:string;claimRole?:'cohost';cohost?:boolean;initialSkill:number;skill:number;status:Availability;joinedRound:number;played:number;rested:number;eligible:number;credit:number;consecutiveRests:number;lastPlayed:number;waitingSince:number}
 export interface Match {id:string;court:number;teams:[string[],string[]];status:'scheduled'|'playing'|'pending'|'disputed'|'confirmed'|'completed'|'void';score?:[number,number];submittedBy?:string;submittedTeam?:number;confirmedBy?:string;version:number;note?:string}
 export interface Round {number:number;startedAt:number;scoring?:Scoring;recordScores?:boolean;matches:Match[];resting:string[];eligible:string[]}
 export interface Audit {at:number;action:string;detail:string}
 export interface Session {code:string;title:string;host:string;recoveryHash:string;courts:number;scoring:Scoring;mode?:PlayMode;recordScores?:boolean;totalRounds?:number;upcomingRounds?:Round[];leaderboardVisibility?:LeaderboardVisibility;seed:string;status:'lobby'|'live'|'ended';players:Player[];rounds:Round[];audit:Audit[];createdAt:number}
-export interface View extends Omit<Session,'host'|'recoveryHash'|'players'> {players:Omit<Player,'owner'|'claimHash'>[];leaderboard:LeaderboardView|null;revision:number;isHost:boolean;myPlayerId:string|null;claimableIds:string[]}
+export interface View extends Omit<Session,'host'|'recoveryHash'|'players'> {players:Omit<Player,'owner'|'claimHash'|'claimRole'>[];leaderboard:LeaderboardView|null;revision:number;isHost:boolean;isOwner:boolean;isCohost:boolean;myPlayerId:string|null;claimableIds:string[]}
 export interface Action {type:string;[key:string]:unknown}

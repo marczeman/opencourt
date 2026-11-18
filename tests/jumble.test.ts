@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {makePlayer,applyAction,publicView,playOptions} from '../src/engine/session';
+import {makePlayer,applyAction,publicView,playOptions,normaliseSession} from '../src/engine/session';
 import {refreshPlan} from '../src/engine/plan';
 import type {Session} from '../src/engine/types';
 
@@ -39,23 +39,29 @@ test('starting consumes exactly the published round; scores-off advances and end
 
 test('roster, availability and court changes rebuild only unstarted rounds; insufficient players clears the plan',()=>{
  let s=applyAction(session(8,2),'host',{type:'round'},2000);const started=structuredClone(s.rounds);
- s=applyAction(s,'actor0',{type:'availability',playerId:'p0',status:'break'},3000);assert.deepEqual(s.rounds,started);assert.ok(s.upcomingRounds!.every(r=>!r.eligible.includes('p0')));
- s=applyAction(s,'new',{type:'join',name:'Late',skill:6},4000);const late=s.players.at(-1)!;assert.equal(late.played,0);assert.ok(s.upcomingRounds!.every(r=>r.eligible.includes(late.id)));
+ s=applyAction(s,'host',{type:'availability',playerId:'p0',status:'break'},3000);assert.deepEqual(s.rounds,started);assert.ok(s.upcomingRounds!.every(r=>!r.eligible.includes('p0')));
+ s=applyAction(s,'host',{type:'addPlayer',name:'Late',skill:6},4000);const late=s.players.at(-1)!;assert.equal(late.played,0);assert.ok(s.upcomingRounds!.every(r=>r.eligible.includes(late.id)));
  s=applyAction(s,'host',{type:'settings',title:s.title,courts:1,scoring:'15',totalRounds:10},5000);assert.equal(s.upcomingRounds!.length,9);assert.ok(s.upcomingRounds!.every(r=>r.matches.length===1&&r.scoring==='15'));assert.deepEqual(s.rounds,started);
  for(const p of s.players.slice(1,7))s=applyAction(s,'host',{type:'availability',playerId:p.id,status:'left'},6000);assert.equal(s.upcomingRounds!.length,0);assert.deepEqual(s.rounds,started);
 });
 
-test('recorded Jumble scores follow the same confirmation rules and do not change planned pairings',()=>{
+test('recorded Jumble scores follow the same host validation rules and do not change planned pairings',()=>{
  let s=session(8,2,3);s.recordScores=true;s.leaderboardVisibility='top_half';refreshPlan(s,1000);s=applyAction(s,'host',{type:'round'},2000);const future=structuredClone(s.upcomingRounds);
- assert.throws(()=>applyAction(s,'host',{type:'round'}),/Finish or resolve/);
+ assert.throws(()=>applyAction(s,'host',{type:'round'}),/Save a score/);
  const m=s.rounds[0].matches[0],actor=s.players.find(p=>p.id===m.teams[0][0])!.owner!;
  s=applyAction(s,actor,{type:'submit',matchId:m.id,matchVersion:1,score:[11,10]},3000);assert.deepEqual(s.upcomingRounds,future);
- s=applyAction(s,'host',{type:'settings',title:s.title,courts:2,scoring:'11',recordScores:false},4000);assert.equal(s.rounds[0].recordScores,true);assert.ok(s.upcomingRounds!.every(r=>r.recordScores===false));assert.equal(s.leaderboardVisibility,'off');assert.throws(()=>applyAction(s,'host',{type:'round'}),/Finish or resolve/);
- assert.throws(()=>applyAction(s,'host',{type:'settings',title:s.title,courts:2,scoring:'11',mode:'gauntlet'}),/before starting/);
+ s=applyAction(s,'host',{type:'settings',title:s.title,courts:2,scoring:'11',recordScores:false},4000);assert.equal(s.rounds[0].recordScores,true);assert.ok(s.upcomingRounds!.every(r=>r.recordScores===false));assert.equal(s.leaderboardVisibility,'off');assert.throws(()=>applyAction(s,'host',{type:'round'}),/Save a score/);
+ assert.throws(()=>applyAction(s,'host',{type:'settings',title:s.title,courts:2,scoring:'11',mode:'auto_skill'}),/before starting/);
  assert.throws(()=>applyAction(s,'host',{type:'leaderboardVisibility',visibility:'full'}),/Turn on score/);
 });
 
 test('play options reject invalid mode, score flags and unbounded schedules',()=>{
  assert.deepEqual(playOptions({type:'create',mode:'jumble'}),{mode:'jumble',recordScores:false,totalRounds:8});
  for(const options of [{mode:'bad'},{recordScores:'false'},{totalRounds:0},{totalRounds:51},{totalRounds:2.5}])assert.throws(()=>playOptions({type:'create',...options}));
+});
+
+test('legacy skill sessions upgrade to required scoring without modifying already started rounds',()=>{
+ const s=session(4,1);s.mode='gauntlet' as any;s.recordScores=false;s.rounds=[s.upcomingRounds![0]];s.rounds[0].recordScores=false;
+ const upgraded=normaliseSession(s);assert.equal(upgraded.mode,'auto_skill');assert.equal(upgraded.recordScores,true);assert.deepEqual(upgraded.rounds,s.rounds);assert.equal(publicView(s,'viewer',1).mode,'auto_skill');
+ assert.deepEqual(playOptions({type:'create',mode:'gauntlet'}),{mode:'auto_skill',recordScores:true,totalRounds:8});assert.throws(()=>playOptions({type:'create',mode:'auto_skill',recordScores:false}),/requires score/);
 });

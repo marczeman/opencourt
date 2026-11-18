@@ -1,6 +1,6 @@
 import type {LeaderboardEntry,LeaderboardView,Session} from './types';
 
-// Published Gauntlet criteria: wins / games, then point difference / games.
+// Ranking criteria: wins / games, then point difference / games.
 // Compare integer cross-products so rounding on screen never decides a rank.
 function compare(a:LeaderboardEntry,b:LeaderboardEntry){
  return b.wins*a.games-a.wins*b.games ||

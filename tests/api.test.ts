@@ -1,99 +1,79 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {api} from '../server/api';
-// @ts-expect-error the local adapter uses Node's SQLite implementation of D1's statement surface
+// @ts-expect-error Local Node SQLite adapter implements the D1 interface.
 import {localDatabase} from '../server/local-db.mjs';
 const origin='http://localhost';
-async function context(){const DB=localDatabase();async function device(){const r=await api(new Request(origin+'/api/identity',{method:'POST',headers:{'x-open-court':'1'}}),{DB});assert.equal(r.status,200);return r.headers.get('set-cookie')!.split(';')[0];}
- async function call(cookie:string,path:string,body?:any){const response=await api(new Request(origin+'/api/'+path,{method:body===undefined?'GET':'POST',headers:{cookie,'x-open-court':'1','content-type':'application/json',origin},body:body===undefined?undefined:JSON.stringify(body)}),{DB});return{status:response.status,...await response.json() as any};}
- return{DB,device,call};}
-async function setup(n=8){const c=await context(),host=await c.device();const created=await c.call(host,'sessions',{title:'API session',courts:2,scoring:'11',seed:'test'});assert.equal(created.status,201);let view=created.session;const cookies=new Map<string,string>();for(let i=0;i<n;i++){const cookie=await c.device(),d=await c.call(cookie,`sessions/${view.code}/action`,{type:'join',name:'Player '+i,skill:3});assert.equal(d.status,200);cookies.set(d.session.myPlayerId,cookie);}view=(await c.call(host,`sessions/${view.code}`)).session;return{...c,host,cookies,view,created};}
-test('anonymous identity is HttpOnly and membership responses never expose host, player or claim secrets',async()=>{
- const c=await context();const r=await api(new Request(origin+'/api/identity',{method:'POST',headers:{'x-open-court':'1'}}),{DB:c.DB});assert.match(r.headers.get('set-cookie')!,/HttpOnly/);assert.match(r.headers.get('set-cookie')!,/SameSite=Lax/);
- const d=await setup(4);assert.equal(d.created.session.isHost,true);const stranger=await d.device(),lobby=await d.call(stranger,`sessions/${d.view.code}`);assert.ok(lobby.lobby);assert.equal(lobby.session,undefined);assert.equal(lobby.lobby.players,undefined);
- const player=await d.call([...d.cookies.values()][0],`sessions/${d.view.code}`);assert.equal(player.session.isHost,false);const encoded=JSON.stringify(player.session);for(const field of ['"host"','recoveryHash','claimHash','"owner"','submittedBy','confirmedBy'])assert.ok(!encoded.includes(field));d.DB.raw.close();c.DB.raw.close();
-});
-test('host-only operations reject spoofed client role and player IDs; code alone does not grant access',async()=>{
- const d=await setup(4),player=[...d.cookies.values()][0],other=[...d.cookies.keys()][1];
- for(const action of [{type:'round'},{type:'settings',title:'Hacked',courts:1,scoring:'11'},{type:'end'},{type:'addPlayer',name:'Fake',skill:3},{type:'availability',playerId:other,status:'left'}]){const r=await d.call(player,`sessions/${d.view.code}/action`,{...action,revision:d.view.revision,isHost:true,host:d.host});assert.equal(r.status,403);}
- const unauth=await d.call('',`sessions/${d.view.code}/action`,{type:'round',revision:d.view.revision});assert.equal(unauth.status,401);
- const csrf=await api(new Request(origin+`/api/sessions/${d.view.code}/action`,{method:'POST',headers:{cookie:d.host,'x-open-court':'1',origin:'https://evil.example'},body:JSON.stringify({type:'end',revision:d.view.revision})}),{DB:d.DB});assert.equal(csrf.status,403);d.DB.raw.close();
-});
-test('simultaneous round generation commits exactly once',async()=>{
- const d=await setup(),cmd={type:'round',revision:d.view.revision};const results=await Promise.all([d.call(d.host,`sessions/${d.view.code}/action`,cmd),d.call(d.host,`sessions/${d.view.code}/action`,cmd)]);assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);const current=await d.call(d.host,`sessions/${d.view.code}`);assert.equal(current.session.rounds.length,1);assert.ok(current.session.players.every((p:any)=>p.played===1));d.DB.raw.close();
-});
-test('participant-only submission, opposing confirmation, concurrency and immutable completed scores',async()=>{
- const d=await setup(12),started=await d.call(d.host,`sessions/${d.view.code}/action`,{type:'round',revision:d.view.revision});let v=started.session;const m=v.rounds[0].matches[0],a=d.cookies.get(m.teams[0][0])!,mate=d.cookies.get(m.teams[0][1])!,b=d.cookies.get(m.teams[1][0])!,outsider=d.cookies.get(v.rounds[0].resting[0])!;const submit={type:'submit',matchId:m.id,matchVersion:m.version,score:[11,10],revision:v.revision};assert.equal((await d.call(outsider,`sessions/${v.code}/action`,submit)).status,403);
- const responses=await Promise.all([d.call(a,`sessions/${v.code}/action`,submit),d.call(b,`sessions/${v.code}/action`,submit)]);assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);v=responses.find(r=>r.status===200)!.session;
- const pending=v.rounds[0].matches[0],submitter=pending.submittedTeam===0?a:b,teammate=pending.submittedTeam===0?mate:d.cookies.get(m.teams[1][1])!,opponent=pending.submittedTeam===0?b:a;
- const confirm={type:'confirm',matchId:m.id,matchVersion:pending.version,revision:v.revision};assert.equal((await d.call(submitter,`sessions/${v.code}/action`,confirm)).status,403);assert.equal((await d.call(teammate,`sessions/${v.code}/action`,confirm)).status,403);
- const confirmed=await Promise.all([d.call(opponent,`sessions/${v.code}/action`,confirm),d.call(opponent,`sessions/${v.code}/action`,confirm)]);assert.deepEqual(confirmed.map(r=>r.status).sort(),[200,409]);v=confirmed.find(r=>r.status===200)!.session;
- assert.equal((await d.call(a,`sessions/${v.code}/action`,{...submit,matchVersion:3,revision:v.revision})).status,409);
- assert.equal((await d.call(a,`sessions/${v.code}/action`,{type:'override',matchId:m.id,matchVersion:3,score:[5,11],note:'spoof',revision:v.revision})).status,403);
- const corrected=await d.call(d.host,`sessions/${v.code}/action`,{type:'override',matchId:m.id,matchVersion:3,score:[10,11],note:'Score transposed',revision:v.revision});assert.equal(corrected.status,200);assert.deepEqual(corrected.session.rounds[0].matches[0].score,[10,11]);d.DB.raw.close();
-});
-test('secure, single-use player claims; host recovery is separate from the join code',async()=>{
- const d=await setup(0);let v=(await d.call(d.host,`sessions/${d.view.code}/action`,{type:'addPlayer',name:'Taylor',skill:3,revision:d.view.revision})).session;
- const stranger=await d.device(),id=v.players[0].id;
- assert.equal((await d.call(stranger,`sessions/${v.code}/claim-link`,{playerId:id,revision:v.revision})).status,403);
- const link=await d.call(d.host,`sessions/${v.code}/claim-link`,{playerId:id,revision:v.revision});assert.equal(link.status,200);
- assert.equal((await d.call(stranger,`sessions/${v.code}/claim`,{playerId:id,secret:'fake'})).status,403);
- const claimed=await d.call(stranger,`sessions/${v.code}/claim`,{playerId:id,secret:link.claim});assert.equal(claimed.status,200);assert.equal(claimed.session.myPlayerId,id);
- assert.equal((await d.call(await d.device(),`sessions/${v.code}/claim`,{playerId:id,secret:link.claim})).status,403);
- assert.equal((await d.call(stranger,`sessions/${v.code}/recover`,{secret:v.code})).status,403);
- const recovered=await d.call(stranger,`sessions/${v.code}/recover`,{secret:d.created.recovery});assert.equal(recovered.status,200);assert.equal(recovered.session.isHost,true);assert.ok(!(await d.call(d.host,`sessions/${v.code}`)).session);d.DB.raw.close();
-});
-test('disputed scores require host resolution; ending freezes changes and blocks joining',async()=>{
- const d=await setup(4);let v=(await d.call(d.host,`sessions/${d.view.code}/action`,{type:'round',revision:d.view.revision})).session;const m=v.rounds[0].matches[0],a=d.cookies.get(m.teams[0][0])!,b=d.cookies.get(m.teams[1][0])!;
- v=(await d.call(a,`sessions/${v.code}/action`,{type:'submit',matchId:m.id,matchVersion:1,score:[11,4],revision:v.revision})).session;
- v=(await d.call(b,`sessions/${v.code}/action`,{type:'dispute',matchId:m.id,matchVersion:2,revision:v.revision})).session;
- assert.equal(v.rounds[0].matches[0].status,'disputed');assert.equal((await d.call(d.host,`sessions/${v.code}/action`,{type:'round',revision:v.revision})).status,409);
- v=(await d.call(d.host,`sessions/${v.code}/action`,{type:'void',matchId:m.id,matchVersion:3,note:'Unable to agree score',revision:v.revision})).session;
- v=(await d.call(d.host,`sessions/${v.code}/action`,{type:'end',revision:v.revision})).session;
- assert.equal(v.status,'ended');assert.equal((await d.call(d.host,`sessions/${v.code}/action`,{type:'round',revision:v.revision})).status,400);assert.equal((await d.call(await d.device(),`sessions/${v.code}/action`,{type:'join',name:'Late',skill:3})).status,400);d.DB.raw.close();
-});
-test('simultaneous independent joins are retained without duplicate identities',async()=>{
- const d=await setup(0),devices=await Promise.all(Array.from({length:4},()=>d.device()));const results=await Promise.all(devices.map((cookie,i)=>d.call(cookie,`sessions/${d.view.code}/action`,{type:'join',name:'Join '+i,skill:3})));assert.ok(results.every(r=>r.status===200));assert.equal((await d.call(d.host,`sessions/${d.view.code}`)).session.players.length,4);assert.equal((await d.call(devices[0],`sessions/${d.view.code}/action`,{type:'join',name:'Duplicate',skill:3})).status,409);d.DB.raw.close();
-});
+async function context(){const DB=localDatabase();async function device(){const r=await api(new Request(origin+'/api/identity',{method:'POST',headers:{'x-open-court':'1'}}),{DB});assert.equal(r.status,200);assert.match(r.headers.get('set-cookie')!,/HttpOnly/);assert.match(r.headers.get('set-cookie')!,/SameSite=Lax/);return r.headers.get('set-cookie')!.split(';')[0];}
+ async function call(cookie:string,path:string,body?:any){const r=await api(new Request(origin+'/api/'+path,{method:body===undefined?'GET':'POST',headers:{cookie,'x-open-court':'1','content-type':'application/json',origin},body:body===undefined?undefined:JSON.stringify(body)}),{DB});return{status:r.status,...await r.json() as any};}return{DB,device,call};}
+async function setup(n=8,options:any={}){const d=await context(),host=await d.device(),guest=await d.device();const created=await d.call(host,'sessions',{title:'API check',courts:2,scoring:'11',seed:'test',roster:Array.from({length:n},(_,i)=>({name:'Player '+i,skill:3})),...options});assert.equal(created.status,201);let view=created.session;const path=`sessions/${view.code}`;
+ const read=async(cookie=host)=>(await d.call(cookie,path)).session;
+ const act=async(body:any,cookie=host)=>{const r=await d.call(cookie,path+'/action',{...body,revision:(await read(cookie)).revision});if(r.status===200)view=r.session;return r;};
+ return{...d,host,guest,created,path,read,act,get view(){return view;}};}
 
-test('leaderboard visibility is persisted and filtered on every player response, including after ending',async()=>{
- const d=await setup(8),path=`sessions/${d.view.code}/action`;
- try{
-  assert.equal(d.created.session.leaderboardVisibility,'top_half');
-  let v=(await d.call(d.host,path,{type:'round',revision:d.view.revision})).session;
-  for(const m of v.rounds[0].matches){v=(await d.call(d.host,path,{type:'override',matchId:m.id,matchVersion:m.version,score:[11,m.court===1?6:10],note:'Recorded result',revision:v.revision})).session;}
-  const player=d.cookies.get(v.rounds[0].matches[0].teams[1][0])!;
-  const read=async()=>(await d.call(player,`sessions/${v.code}`)).session;
-  assert.equal(v.leaderboard.entries.length,8);assert.equal((await read()).leaderboard.entries.length,4);
-  assert.ok((await read()).leaderboard.entries.every((r:any)=>r.wins===1));
-  const forbidden=await d.call(player,path,{type:'leaderboardVisibility',visibility:'full',isHost:true,revision:v.revision});assert.equal(forbidden.status,403);
-  const invalid=await d.call(d.host,path,{type:'leaderboardVisibility',visibility:'invalid',revision:v.revision});assert.equal(invalid.status,400);
-  v=(await d.call(d.host,path,{type:'leaderboardVisibility',visibility:'none',revision:v.revision})).session;
-  assert.equal(v.leaderboard.entries.length,8);assert.equal((await read()).leaderboard,null);
-  const action=await d.call(player,path,{type:'availability',playerId:(await read()).myPlayerId,status:'break',revision:v.revision});assert.equal(action.session.leaderboard,null);v=action.session;
-  v=(await d.call(d.host,path,{type:'end',revision:v.revision})).session;
-  const originalRounds=structuredClone(v.rounds);
-  v=(await d.call(d.host,path,{type:'leaderboardVisibility',visibility:'full',revision:v.revision})).session;
-  assert.equal((await read()).leaderboard.entries.length,8);assert.deepEqual(v.rounds,originalRounds);
-  const cmd={type:'leaderboardVisibility',visibility:'none',revision:v.revision};
-  const race=await Promise.all([d.call(d.host,path,cmd),d.call(d.host,path,{...cmd,visibility:'top_half'})]);assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
-  const current=await read();assert.ok(current.leaderboard===null||current.leaderboard.entries.length===4);
+test('a code immediately opens a filtered session view without joining; identities and secrets remain private',async()=>{
+ const d=await setup();try{const v=await d.read(d.guest);assert.equal(v.players.length,8);assert.equal(v.isHost,false);assert.equal(v.isOwner,false);assert.equal(v.isCohost,false);assert.equal(v.myPlayerId,null);assert.deepEqual(v.claimableIds,[]);assert.equal((await d.read()).players.length,8);
+ for(const field of ['"host"','recoveryHash','claimHash','claimRole','"owner"','submittedBy','confirmedBy'])assert.ok(!JSON.stringify(v).includes(field));assert.equal((await d.act({type:'join',name:'Extra',skill:3},d.guest)).status,403);
  }finally{d.DB.raw.close();}
 });
 
-test('Jumble publishes future assignments, consumes one round atomically and works without scores',async()=>{
- const d=await context(),host=await d.device();
- try{
-  const created=await d.call(host,'sessions',{title:'Social play',courts:2,scoring:'11',mode:'jumble',totalRounds:3,roster:Array.from({length:7},(_,i)=>({name:'Guest '+i,skill:3}))});assert.equal(created.status,201);
-  let v=created.session;assert.equal(v.recordScores,false);assert.equal(v.leaderboard,null);assert.equal(v.upcomingRounds.length,3);assert.ok(v.players.every((p:any)=>p.played===0));
-  const player=await d.device();const joined=await d.call(player,`sessions/${v.code}/action`,{type:'join',name:'Connected player',skill:4});v=(await d.call(host,`sessions/${v.code}`)).session;
-  assert.equal(joined.session.upcomingRounds.length,3);assert.equal(joined.session.upcomingRounds[0].matches.length,2);
-  const path=`sessions/${v.code}/action`,planned=structuredClone(v.upcomingRounds);
-  assert.equal((await d.call(player,path,{type:'round',revision:v.revision,isHost:true})).status,403);
-  const start={type:'round',revision:v.revision};const race=await Promise.all([d.call(host,path,start),d.call(host,path,start)]);assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);v=race.find(r=>r.status===200)!.session;
-  assert.equal(v.upcomingRounds.length,2);assert.deepEqual(v.rounds[0].matches.map((m:any)=>m.teams),planned[0].matches.map((m:any)=>m.teams));
-  assert.equal((await d.call(host,path,{type:'override',matchId:v.rounds[0].matches[0].id,matchVersion:1,score:[11,10],note:'Not allowed',revision:v.revision})).status,400);
-  v=(await d.call(host,path,{type:'round',revision:v.revision})).session;assert.ok(v.rounds[0].matches.every((m:any)=>m.status==='completed'&&!m.score));
-  v=(await d.call(host,path,{type:'end',revision:v.revision})).session;assert.equal(v.upcomingRounds.length,0);assert.equal(v.status,'ended');assert.equal((await d.call(player,`sessions/${v.code}`)).session.leaderboard,null);
+test('viewers cannot spoof permissions to write roster, availability, settings, roles or rounds',async()=>{
+ const d=await setup();try{for(const a of [{type:'round'},{type:'settings',title:'Changed',courts:1,scoring:'11'},{type:'end'},{type:'addPlayer',name:'Fake',skill:3},{type:'availability',playerId:d.view.players[0].id,status:'break'},{type:'leaderboardVisibility',visibility:'full'},{type:'revokeCohost',playerId:d.view.players[0].id}])assert.equal((await d.act({...a,isHost:true,isOwner:true},d.guest)).status,403);
+ assert.equal((await d.call('',d.path)).status,401);const csrf=await api(new Request(origin+'/api/'+d.path+'/action',{method:'POST',headers:{cookie:d.host,'x-open-court':'1',origin:'https://evil.example'},body:JSON.stringify({type:'end',revision:d.view.revision})}),{DB:d.DB});assert.equal(csrf.status,403);
  }finally{d.DB.raw.close();}
+});
+
+test('anonymous viewers can correct any current game; advancing validates scores and locks the prior round',async()=>{
+ const d=await setup();try{await d.act({type:'round'});const m=d.view.rounds[0].matches[0];assert.equal((await d.act({type:'round'})).status,409);
+ let r=await d.act({type:'submit',matchId:m.id,matchVersion:1,score:[11,10]},d.guest);assert.equal(r.status,200);assert.equal(r.session.rounds[0].matches[0].status,'pending');assert.equal(r.session.leaderboard.entries.length,0);
+ const other=await d.device();assert.equal((await d.act({type:'submit',matchId:m.id,matchVersion:2,score:[10,11]},other)).status,200);assert.equal((await d.act({type:'confirm',matchId:m.id,matchVersion:3},other)).status,403);
+ const second=d.view.rounds[0].matches[1];await d.act({type:'submit',matchId:second.id,matchVersion:1,score:[11,5]},d.guest);r=await d.act({type:'round'});assert.equal(r.status,200);assert.ok(r.session.rounds[0].matches.every((x:any)=>x.status==='confirmed'));assert.equal(r.session.leaderboard.entries.length,8);assert.ok(r.session.players.some((p:any)=>p.skill!==3));
+ assert.equal((await d.act({type:'submit',matchId:m.id,matchVersion:4,score:[11,9]},other)).status,403);assert.equal((await d.act({type:'override',matchId:m.id,matchVersion:4,score:[11,9],note:'Spoof'},other)).status,403);assert.equal((await d.read(other)).rounds.length,2);
+ }finally{d.DB.raw.close();}
+});
+
+test('competing starts and score edits commit once; stale match versions never overwrite; advance/edit race is atomic',async()=>{
+ const d=await setup(4,{courts:1});try{const cmd={type:'round',revision:d.view.revision};let race=await Promise.all([d.call(d.host,d.path+'/action',cmd),d.call(d.host,d.path+'/action',cmd)]);assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);let v=await d.read(),m=v.rounds[0].matches[0];
+ const score={type:'submit',matchId:m.id,matchVersion:1,score:[11,10],revision:v.revision};race=await Promise.all([d.call(d.guest,d.path+'/action',score),d.call(await d.device(),d.path+'/action',{...score,score:[10,11]})]);assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);assert.equal((await d.act(score,d.guest)).status,409);
+ v=await d.read();race=await Promise.all([d.call(d.host,d.path+'/action',{type:'round',revision:v.revision}),d.call(d.guest,d.path+'/action',{...score,matchVersion:2,revision:v.revision})]);assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);v=await d.read();if(v.rounds.length===1)await d.act({type:'round'});assert.equal((await d.read()).rounds.length,2);assert.ok((await d.read()).players.every((p:any)=>p.played===2));
+ }finally{d.DB.raw.close();}
+});
+
+test('personal links are owner-issued, one-use and grant revocable co-host rights, including past-result correction',async()=>{
+ const d=await setup(4,{courts:1});try{const id=d.view.players[0].id;assert.equal((await d.call(d.guest,d.path+'/claim-link',{playerId:id,revision:d.view.revision})).status,403);
+ const link=await d.call(d.host,d.path+'/claim-link',{playerId:id,revision:d.view.revision});assert.equal(link.status,200);assert.ok(!JSON.stringify(link.session).includes('claimHash'));assert.ok(!JSON.stringify(link.session).includes('claimRole'));assert.equal((await d.call(d.guest,d.path+'/claim',{playerId:id,secret:'fake'})).status,403);
+ let r=await d.call(d.guest,d.path+'/claim',{playerId:id,secret:link.claim});assert.equal(r.status,200);assert.equal(r.session.isHost,true);assert.equal(r.session.isOwner,false);assert.equal(r.session.isCohost,true);assert.equal(r.session.myPlayerId,id);assert.equal((await d.call(await d.device(),d.path+'/claim',{playerId:id,secret:link.claim})).status,403);
+ assert.equal((await d.call(d.guest,d.path+'/claim-link',{playerId:d.view.players[1].id,revision:r.session.revision})).status,403);
+ assert.equal((await d.act({type:'round'},d.guest)).status,200);const m=d.view.rounds[0].matches[0];assert.equal((await d.act({type:'override',matchId:m.id,matchVersion:1,score:[11,10],note:'Co-host score'},d.guest)).status,200);assert.equal((await d.act({type:'end'},d.guest)).status,200);
+ assert.equal((await d.act({type:'override',matchId:m.id,matchVersion:2,score:[10,11],note:'Corrected after ending'},d.guest)).status,200);assert.equal((await d.act({type:'revokeCohost',playerId:id})).status,200);assert.equal((await d.read(d.guest)).isHost,false);assert.equal((await d.act({type:'override',matchId:m.id,matchVersion:3,score:[11,10],note:'No authority'},d.guest)).status,403);
+ }finally{d.DB.raw.close();}
+});
+
+test('replaced and revoked invitations fail, and old ordinary player links never silently grant admin access',async()=>{
+ const d=await setup(4);try{const id=d.view.players[0].id;let link=await d.call(d.host,d.path+'/claim-link',{playerId:id,revision:(await d.read()).revision});const old=link.claim;link=await d.call(d.host,d.path+'/claim-link',{playerId:id,revision:link.session.revision});assert.equal((await d.call(d.guest,d.path+'/claim',{playerId:id,secret:old})).status,403);await d.act({type:'revokeCohost',playerId:id});assert.equal((await d.call(d.guest,d.path+'/claim',{playerId:id,secret:link.claim})).status,403);
+ link=await d.call(d.host,d.path+'/claim-link',{playerId:id,revision:(await d.read()).revision});const row=await d.DB.prepare('SELECT code,state,revision FROM sessions WHERE code = ?').bind(d.view.code).first();const state=JSON.parse(row.state);delete state.players[0].claimRole;await d.DB.prepare('UPDATE sessions SET state = ?, revision = revision + 1 WHERE code = ? AND revision = ?').bind(JSON.stringify(state),d.view.code,row.revision).run();assert.equal((await d.call(d.guest,d.path+'/claim',{playerId:id,secret:link.claim})).status,403);
+ }finally{d.DB.raw.close();}
+});
+
+test('old score corrections change standings without changing later matches or allocation counters, even after ending',async()=>{
+ const d=await setup();try{for(let i=0;i<3;i++){await d.act({type:'round'});for(const m of d.view.rounds.at(-1).matches)await d.act({type:'submit',matchId:m.id,matchVersion:m.version,score:[11,10]},d.guest);}await d.act({type:'end'});const before=await d.read(),m=before.rounds[0].matches[0];
+ const r=await d.act({type:'override',matchId:m.id,matchVersion:m.version,score:[10,11],note:'Correct first round'});assert.equal(r.status,200);assert.deepEqual(r.session.rounds.slice(1),before.rounds.slice(1));assert.deepEqual(r.session.players.map((p:any)=>[p.played,p.rested,p.credit,p.eligible]),before.players.map((p:any)=>[p.played,p.rested,p.credit,p.eligible]));assert.notDeepEqual(r.session.leaderboard,before.leaderboard);assert.equal(r.session.status,'ended');assert.equal((await d.read(await d.device())).rounds.length,3);
+ }finally{d.DB.raw.close();}
+});
+
+test('leaderboard visibility filters anonymous views after ending and co-hosts receive management standings',async()=>{
+ const d=await setup();try{const link=await d.call(d.host,d.path+'/claim-link',{playerId:d.view.players[0].id,revision:d.view.revision}),cohost=await d.device();await d.call(cohost,d.path+'/claim',{playerId:d.view.players[0].id,secret:link.claim});await d.act({type:'round'});for(const m of d.view.rounds[0].matches)await d.act({type:'submit',matchId:m.id,matchVersion:1,score:[11,m.court===1?6:10]},d.guest);await d.act({type:'end'});
+ assert.equal((await d.read()).leaderboard.entries.length,8);assert.equal((await d.read(d.guest)).leaderboard.entries.length,4);assert.equal((await d.read(cohost)).leaderboard.entries.length,8);
+ await d.act({type:'leaderboardVisibility',visibility:'none'});assert.equal((await d.read(d.guest)).leaderboard,null);await d.act({type:'leaderboardVisibility',visibility:'off'});assert.equal((await d.read(cohost)).leaderboard,null);await d.act({type:'leaderboardVisibility',visibility:'full'});assert.equal((await d.read(d.guest)).leaderboard.entries.length,8);
+ }finally{d.DB.raw.close();}
+});
+
+test('Auto Skill Match requires scores; Jumble viewers see the exact future plan and may play without scores',async()=>{
+ const d=await setup(8,{mode:'jumble',totalRounds:3});try{let v=await d.read(d.guest);assert.equal(v.recordScores,false);assert.equal(v.upcomingRounds.length,3);assert.equal(v.leaderboard,null);const planned=structuredClone(v.upcomingRounds);await d.act({type:'round'});v=await d.read();assert.deepEqual(v.rounds[0].matches.map((m:any)=>m.teams),planned[0].matches.map((m:any)=>m.teams));assert.ok(v.players.every((p:any)=>p.played===1));assert.equal((await d.act({type:'submit',matchId:v.rounds[0].matches[0].id,matchVersion:1,score:[11,10]},d.guest)).status,400);await d.act({type:'round'});await d.act({type:'end'});v=await d.read(d.guest);assert.equal(v.upcomingRounds.length,0);assert.ok(v.rounds.flatMap((r:any)=>r.matches).every((m:any)=>m.status==='completed'&&!m.score));
+ }finally{d.DB.raw.close();}
+ const skill=await setup(4);try{assert.equal(skill.view.mode,'auto_skill');assert.equal((await skill.call(skill.host,'sessions',{courts:1,scoring:'11',mode:'auto_skill',recordScores:false})).status,400);assert.equal((await skill.act({type:'settings',title:'No scores?',courts:1,scoring:'11',recordScores:false})).status,400);}finally{skill.DB.raw.close();}
+});
+
+test('owner recovery is separate from the code and moves authority to the recovering device',async()=>{
+ const d=await setup(4);try{assert.equal((await d.call(d.guest,d.path+'/recover',{secret:d.view.code})).status,403);const r=await d.call(d.guest,d.path+'/recover',{secret:d.created.recovery});assert.equal(r.status,200);assert.equal(r.session.isOwner,true);assert.equal((await d.read(d.host)).isHost,false);}finally{d.DB.raw.close();}
 });

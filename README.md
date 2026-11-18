@@ -5,25 +5,33 @@ A standalone, mobile-first pickleball doubles open-play app. No club branding, s
 ## What's included
 
 - Host setup with 1–8 courts, a roster, 11/15/21-point or timed scoring (one-point wins accepted), and an optional deterministic seed.
-- Six-character join codes, locally rendered QR codes, anonymous device identities and secure one-use links for host-added players.
+- Six-character join codes, locally rendered QR codes, anonymous viewing and score entry, and separate one-use co-host invitations.
 - Fair court allocation first, then skill grouping, team balancing and partner/opponent variety.
 - Late arrivals, breaks and departures. Changes to availability take effect in the next round; existing assignments remain visible.
-- Participant submissions, opposing-team confirmation/dispute, host corrections and an activity record.
+- Shared current-round score entry, validation when a host advances, historical corrections and an activity record.
 - Live views that automatically synchronise every three seconds while visible. Connection status is shown, with immediate refresh on focus or reconnection. Ended sessions continue syncing leaderboard visibility.
 - Session summaries, history, CSV export, modest internal skill adjustments, and a local sample session.
-- Gauntlet and Jumble Doubles modes, optional scoring, and leaderboards with full, top-half, host-only or completely-off settings.
+- Auto Skill Match with required scoring, Jumble Doubles with optional scoring, and leaderboards with full, top-half, host-only or completely-off settings.
+
+## Shared access and co-hosts
+
+The general session link opens immediately without a name or registration. Everyone can inspect current and previous rounds, view future Jumble rounds, and enter or correct any current game score. Only hosts/co-hosts manage the roster, settings and round advancement. Clicking **Validate & next** validates saved scores and locks that round against viewer changes. Ending also validates the final round.
+
+The owner uses **Players → player menu → Create co-host link** for chosen organisers. This separate one-use link grants full session management and historical result correction; it is not needed for ordinary viewing or score entry. The owner can remove co-host access from the same menu. Co-hosts cannot delegate further or obtain owner recovery access. Old ordinary player links must be replaced explicitly; they never silently gain admin rights.
+
+Historical corrections change standings and derived current estimates, without changing any later match allocation or saved result. They can influence newly generated Auto Skill Match rounds. Stale edits and competing advances are rejected rather than overwriting another device's work.
 
 ## Play modes
 
-Gauntlet retains the original fair-time-first, skill-grouped, balanced-team scheduling. Each round is generated when the host starts it. Jumble Doubles ignores skill and keeps court-time selection first, then uses seeded search to minimise repeated partners and opponents. Its entire 1–50-round plan is generated on a cloned player state; future games never inflate actual play/rest counts. Everyone can see future rounds in the Rounds tab. Starting a round consumes its stored assignments atomically.
+Auto Skill Match retains the original fair-time-first, skill-grouped, balanced-team scheduling. Each round is generated when the host starts it. Jumble Doubles ignores skill and keeps court-time selection first, then uses seeded search to minimise repeated partners and opponents. Its entire 1–50-round plan is generated on a cloned player state; future games never inflate actual play/rest counts. Everyone can see future rounds in the Rounds tab. Starting a round consumes its stored assignments atomically.
 
-Roster, availability, court-count and session-option changes rebuild only unstarted rounds. Current and past assignments stay intact. Jumble results do not change future pairings. Play mode can be changed only before the first round. Existing sessions default to Gauntlet with scoring on; new Jumble sessions default to scores and leaderboard off. The host can enable either mode's score recording, and each started round retains its own setting. Unscored games become `completed` when the host advances or ends; they have no invented score, win or rating change. Scored rounds still require results to be confirmed or voided before advancing.
+Roster, availability, court-count and session-option changes rebuild only unstarted rounds. Current and past assignments stay intact. Jumble results do not change future pairings. Play mode can be changed only before the first round. Existing sessions default to Auto Skill Match with scoring on; new Jumble sessions default to scores and leaderboard off. Auto Skill Match always requires scores. Jumble allows scores on or off; each started round retains its own setting. Legacy mode values are upgraded on read, while already-started unscored rounds retain their original policy. Unscored games become `completed` when the host advances or ends; they have no invented score, win or rating change. Scored rounds require a valid saved score or a host void for each game. Advancing or ending validates all pending scores atomically before calculating future skill-based assignments.
 
 ## Leaderboard
 
-Standings follow [Pickleheads' published Gauntlet criteria](https://www.pickleheads.com/guides/complete-round-robin-guide): win percentage, then average point difference per game. Only confirmed games count. Timed draws count as games but not wins. Pending/disputed/voided matches, rests and breaks do not affect standings. Unplayed players are unranked. Exact ties share a competition rank (1, 1, 3); calculations use integer cross-products before display rounding. The scheduling fairness algorithm is unchanged.
+Standings use win percentage, then average point difference per game. Only confirmed games count. Timed draws count as games but not wins. Pending/disputed/voided matches, rests and breaks do not affect standings. Unplayed players are unranked. Exact ties share a competition rank (1, 1, 3); calculations use integer cross-products before display rounding. The scheduling fairness algorithm is unchanged.
 
-When a leaderboard is enabled, the host sees all standings. Gauntlet sessions default to top half; Jumble sessions default to off; existing sessions without this setting remain hidden from players. Top half rounds the ranked-player count up and excludes any tied group that crosses halfway, so it never reveals the lower half or arbitrarily splits a tie. Hosts can change visibility in Results or Settings, even after the session ends. Off hides the board from everyone. Turning score recording off also turns the leaderboard off. The API returns only permitted leaderboard rows; the UI and CSV use that filtered response. Match results and histories remain visible and could be used to calculate standings independently: this setting controls the displayed leaderboard, not secrecy of game results.
+When a leaderboard is enabled, hosts and co-hosts see all standings. Auto Skill Match sessions default to top half; Jumble sessions default to off; existing sessions without this setting remain hidden from players. Top half rounds the ranked-player count up and excludes any tied group that crosses halfway, so it never reveals the lower half or arbitrarily splits a tie. Hosts can change visibility in Results or Settings, even after the session ends. Off hides the board from everyone. Turning score recording off also turns the leaderboard off. The API returns only permitted leaderboard rows; the UI and CSV use that filtered response. Match results and histories remain visible and could be used to calculate standings independently: this setting controls the displayed leaderboard, not secrecy of game results.
 
 The setting is stored in the existing versioned session JSON, so no database schema migration is required. Ranking and visibility tests cover unequal game counts, draws, ties at the cutoff, corrections, voids, legacy sessions, host-only changes and concurrent writes.
 
@@ -59,7 +67,7 @@ pnpm simulate 17 3 20 example-seed
 pnpm build
 ```
 
-Tests cover 8,880 fixed-roster rounds (all 4–40 player counts, all 1–8 court counts, 30 rounds per case), deterministic selection, balanced teams, partner rotation, changing availability and courts, score validity and rating recalculation. API tests use the real request handlers and an in-memory SQLite adapter with actual conditional updates. They cover identities, cross-site protections, participant restrictions, host-only actions, player claims, recovery, concurrent joins, duplicate round starts, duplicate results and conflicting confirmations.
+Tests cover 8,880 fixed-roster rounds (all 4–40 player counts, all 1–8 court counts, 30 rounds per case), deterministic selection, balanced teams, partner rotation, changing availability and courts, score validity and rating recalculation. API tests use the real request handlers and an in-memory SQLite adapter with actual conditional updates. They cover identities, cross-site protections, anonymous viewer restrictions, manager-only actions, co-host grants and revocations, owner recovery, concurrent round starts and score edits, and historical corrections without changes to later games.
 
 The local SQLite adapter exercises the same SQL and atomic revision checks as D1. Hosted infrastructure still needs a deployment smoke check; local tests are not a proof of Cloudflare's operational availability.
 
@@ -71,7 +79,7 @@ The existing project is declared in `.openai/hosting.json`. Keep its `project_id
 2. Build using the Sites `build-site.mjs` helper (or `pnpm build` standalone).
 3. Synchronise source and package using Sites' `site-workflow.mjs` helper, supplying credentials on hidden stdin, never in files or command arguments.
 4. Save the resulting pushed commit and archive, then deploy that saved version. Sites applies the checked-in Drizzle migrations before publishing the Worker.
-5. To allow players to join without a ChatGPT account, the Site must permit public visitors. Session data still requires the code and membership. Host access uses a separate private identity or recovery secret.
+5. To allow players to join without a ChatGPT account, the Site must permit public visitors. Anyone with a session code can view all rounds and enter current scores. Host/co-host access uses separate private identities and invitation/recovery secrets.
 
 The build emits `dist/server/index.js`, a self-contained Worker with the client assets embedded, and `dist/.openai/hosting.json`. The packaging helper includes `drizzle/` under the artifact's metadata directory. Keep `dist/`, `.local/`, credentials and runtime caches out of source control.
 
@@ -99,11 +107,11 @@ Confirmed results replay chronologically from starting estimates. Each match cha
 
 - Up to 200 roster entries, 8 courts and 300 rounds per session; exhaustive fixed-roster tests cover 4–40 players.
 - Up to 20 sessions per anonymous identity per day. This is a basic abuse limit, not a comprehensive anti-bot service.
-- Each device can own one player entry per session. Host-added players can play without a phone; the host can record their scores.
+- Hosts maintain the playing roster. Ordinary viewers need no individual player identity; opening the link does not add them to the roster. Co-host links associate one selected roster player with a device.
 - A host recovery link grants full host access. Save it privately. Recovery moves host authority to the recovering device; the old device's host role is removed.
-- Clearing browser cookies loses the anonymous player identity. Host recovery can restore host authority; there is no account-based player recovery or cross-device player transfer in this MVP.
-- Sessions have no automatic expiry or public directory. Anyone with the join code can enter an active session and see its roster/results. Do not use sensitive information as a display name.
-- An ended session is read-only. There is no session reopening or deletion flow in this MVP.
+- Clearing browser cookies loses privileged device access. The owner can recover using the private recovery link, or revoke/reissue a co-host invitation for a new device.
+- Sessions have no automatic expiry or public directory. Anyone with the code can inspect an active or ended session, including its roster and results. Do not use sensitive information as a display name.
+- Ended sessions are read-only for viewers. Hosts and co-hosts can correct results and adjust leaderboard visibility. There is no session reopening or deletion flow.
 
 ## Source map
 
