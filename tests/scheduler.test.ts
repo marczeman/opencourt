@@ -31,7 +31,13 @@ test('equal-skill partners rotate when fairness and balance are tied',()=>{
  const players=roster(4);players.forEach(p=>p.skill=3);const rounds:Round[]=[];for(let i=0;i<3;i++)rounds.push(schedule(players,1,rounds,'pairing',1000+i));const partnerSet=new Set(rounds.map(r=>r.matches[0].teams.find(t=>t.includes('p0'))!.find(id=>id!=='p0')));assert.equal(partnerSet.size,3);
 });
 test('fewer than four ready players cannot start; scoring validates completed games',()=>{
- assert.throws(()=>schedule(roster(3),2,[],'seed',1000));for(const score of [[11,9],[12,10],[21,19]])assert.deepEqual(validateScore(score,'11'),score);for(const score of [[11,10],[10,9],[13,8],[-1,11],[11.5,0],[100,0]])assert.throws(()=>validateScore(score,'11'));assert.deepEqual(validateScore([8,8],'timed'),[8,8]);
+ assert.throws(()=>schedule(roster(3),2,[],'seed',1000));
+ for(const format of ['11','15','21'] as const){
+  const target=Number(format);
+  for(const score of [[target,target-1],[target-1,target],[target,0],[target+1,target],[target+2,target-3]])assert.deepEqual(validateScore(score,format),score);
+  for(const score of [[target,target],[target+1,target+1],[target-1,target-2],[-1,target],[target,.5],[100,0]])assert.throws(()=>validateScore(score,format));
+ }
+ assert.deepEqual(validateScore([8,8],'timed'),[8,8]);
 });
 test('skill changes are modest, confirmed-only and corrections replay without double application',()=>{
  const players=roster(4);players.forEach(p=>{p.skill=3;p.initialSkill=3;});const r=schedule(players,1,[],'elo',1000);r.matches[0].score=[11,5];r.matches[0].status='pending';recalculateSkills(players,[r]);assert.ok(players.every(p=>p.skill===3));r.matches[0].status='confirmed';recalculateSkills(players,[r]);const first=players.map(p=>p.skill);assert.ok(first.every(s=>Math.abs(s-3)<=.08));recalculateSkills(players,[r]);assert.deepEqual(players.map(p=>p.skill),first);r.matches[0].score=[5,11];recalculateSkills(players,[r]);assert.deepEqual(players.map(p=>Number(p.skill.toFixed(6))),first.map(s=>Number((6-s).toFixed(6))));

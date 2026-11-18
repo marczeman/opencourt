@@ -4,7 +4,7 @@ A standalone, mobile-first pickleball doubles open-play app. No club branding, s
 
 ## What's included
 
-- Host setup with 1–8 courts, a roster, 11/15/21 win-by-two or timed scoring, and an optional deterministic seed.
+- Host setup with 1–8 courts, a roster, 11/15/21-point or timed scoring (one-point wins accepted), and an optional deterministic seed.
 - Six-character join codes, locally rendered QR codes, anonymous device identities and secure one-use links for host-added players.
 - Fair court allocation first, then skill grouping, team balancing and partner/opponent variety.
 - Late arrivals, breaks and departures. Changes to availability take effect in the next round; existing assignments remain visible.
