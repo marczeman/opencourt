@@ -1,4 +1,5 @@
-import {applyAction,AppError,cleanName,makePlayer,publicView,settings} from '../src/engine/session';
+import {applyAction,AppError,cleanName,makePlayer,publicView,settings,leaderboardVisibility,playOptions} from '../src/engine/session';
+import {refreshPlan} from '../src/engine/plan';
 import type {Session,Action} from '../src/engine/types';
 export interface Statement {bind(...values:unknown[]):Statement;first<T>():Promise<T|null>;run():Promise<{meta:{changes:number}}>}
 export interface Database {prepare(sql:string):Statement}
@@ -26,7 +27,7 @@ export async function api(request:Request,env:{DB:Database}):Promise<Response>{
   let body:any={};
   if(request.method==='POST'){const raw=await request.text();if(raw.length>24000)throw new AppError('This request is too large.',413);try{body=JSON.parse(raw);}catch{throw new AppError('Invalid request.');}if(!body||typeof body!=='object'||Array.isArray(body))throw new AppError('Invalid request.');}
   if(path==='/api/sessions'&&request.method==='POST'){
-   const config=settings(body as Action),title=cleanName(body.title||'Open play'),now=Date.now(),recovery=token();
+   const options=playOptions(body as Action),config={...settings(body as Action),...options,leaderboardVisibility:leaderboardVisibility(options.recordScores?(body.leaderboardVisibility??'top_half'):'off')},title=cleanName(body.title||'Open play'),now=Date.now(),recovery=token();
    const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM sessions WHERE created_at > ? AND json_extract(state, '$.host') = ?").bind(now-86400000,actor).first<{n:number}>();
    if((count?.n||0)>=20)throw new AppError('You can create up to 20 sessions a day.',429);
    if(body.roster&&!Array.isArray(body.roster))throw new AppError('Invalid roster.');
@@ -38,6 +39,7 @@ export async function api(request:Request,env:{DB:Database}):Promise<Response>{
    for(let attempt=0;attempt<5;attempt++){
     const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',bytes=crypto.getRandomValues(new Uint8Array(6)),code=Array.from(bytes,b=>alphabet[b%32]).join('');
     const s:Session={code,title,host:actor,recoveryHash:await hash(recovery),...config,seed,status:'lobby',players,rounds:[],audit:[{at:now,action:'created',detail:'Session created'}],createdAt:now};
+    refreshPlan(s,now);
     const result=await env.DB.prepare('INSERT OR IGNORE INTO sessions (code,state,revision,created_at) VALUES (?,?,1,?)').bind(code,JSON.stringify(s),now).run();
     if(result.meta.changes)return json({session:publicView(s,actor,1),recovery},201);
    }

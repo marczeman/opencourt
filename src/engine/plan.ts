@@ -1,0 +1,14 @@
+import type {Session} from './types';
+import {schedule} from './scheduler';
+
+// Simulate future allocations on a copy. Only starting a round changes real court-time counts.
+export function refreshPlan(s:Session,now:number){
+ s.upcomingRounds=[];
+ if(s.mode!=='jumble'||s.status==='ended'||s.players.filter(p=>p.status==='ready').length<4)return;
+ const players=structuredClone(s.players),history=[...s.rounds];
+ for(let number=s.rounds.length+1;number<=(s.totalRounds??8);number++){
+  const round=schedule(players,s.courts,history,s.seed,now+number,'jumble');
+  round.startedAt=0;round.scoring=s.scoring;round.recordScores=s.recordScores!==false;
+  round.matches.forEach(m=>{m.status='scheduled';});history.push(round);s.upcomingRounds.push(round);
+ }
+}

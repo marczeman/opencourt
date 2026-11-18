@@ -55,3 +55,45 @@ test('disputed scores require host resolution; ending freezes changes and blocks
 test('simultaneous independent joins are retained without duplicate identities',async()=>{
  const d=await setup(0),devices=await Promise.all(Array.from({length:4},()=>d.device()));const results=await Promise.all(devices.map((cookie,i)=>d.call(cookie,`sessions/${d.view.code}/action`,{type:'join',name:'Join '+i,skill:3})));assert.ok(results.every(r=>r.status===200));assert.equal((await d.call(d.host,`sessions/${d.view.code}`)).session.players.length,4);assert.equal((await d.call(devices[0],`sessions/${d.view.code}/action`,{type:'join',name:'Duplicate',skill:3})).status,409);d.DB.raw.close();
 });
+
+test('leaderboard visibility is persisted and filtered on every player response, including after ending',async()=>{
+ const d=await setup(8),path=`sessions/${d.view.code}/action`;
+ try{
+  assert.equal(d.created.session.leaderboardVisibility,'top_half');
+  let v=(await d.call(d.host,path,{type:'round',revision:d.view.revision})).session;
+  for(const m of v.rounds[0].matches){v=(await d.call(d.host,path,{type:'override',matchId:m.id,matchVersion:m.version,score:[11,m.court===1?6:10],note:'Recorded result',revision:v.revision})).session;}
+  const player=d.cookies.get(v.rounds[0].matches[0].teams[1][0])!;
+  const read=async()=>(await d.call(player,`sessions/${v.code}`)).session;
+  assert.equal(v.leaderboard.entries.length,8);assert.equal((await read()).leaderboard.entries.length,4);
+  assert.ok((await read()).leaderboard.entries.every((r:any)=>r.wins===1));
+  const forbidden=await d.call(player,path,{type:'leaderboardVisibility',visibility:'full',isHost:true,revision:v.revision});assert.equal(forbidden.status,403);
+  const invalid=await d.call(d.host,path,{type:'leaderboardVisibility',visibility:'invalid',revision:v.revision});assert.equal(invalid.status,400);
+  v=(await d.call(d.host,path,{type:'leaderboardVisibility',visibility:'none',revision:v.revision})).session;
+  assert.equal(v.leaderboard.entries.length,8);assert.equal((await read()).leaderboard,null);
+  const action=await d.call(player,path,{type:'availability',playerId:(await read()).myPlayerId,status:'break',revision:v.revision});assert.equal(action.session.leaderboard,null);v=action.session;
+  v=(await d.call(d.host,path,{type:'end',revision:v.revision})).session;
+  const originalRounds=structuredClone(v.rounds);
+  v=(await d.call(d.host,path,{type:'leaderboardVisibility',visibility:'full',revision:v.revision})).session;
+  assert.equal((await read()).leaderboard.entries.length,8);assert.deepEqual(v.rounds,originalRounds);
+  const cmd={type:'leaderboardVisibility',visibility:'none',revision:v.revision};
+  const race=await Promise.all([d.call(d.host,path,cmd),d.call(d.host,path,{...cmd,visibility:'top_half'})]);assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);
+  const current=await read();assert.ok(current.leaderboard===null||current.leaderboard.entries.length===4);
+ }finally{d.DB.raw.close();}
+});
+
+test('Jumble publishes future assignments, consumes one round atomically and works without scores',async()=>{
+ const d=await context(),host=await d.device();
+ try{
+  const created=await d.call(host,'sessions',{title:'Social play',courts:2,scoring:'11',mode:'jumble',totalRounds:3,roster:Array.from({length:7},(_,i)=>({name:'Guest '+i,skill:3}))});assert.equal(created.status,201);
+  let v=created.session;assert.equal(v.recordScores,false);assert.equal(v.leaderboard,null);assert.equal(v.upcomingRounds.length,3);assert.ok(v.players.every((p:any)=>p.played===0));
+  const player=await d.device();const joined=await d.call(player,`sessions/${v.code}/action`,{type:'join',name:'Connected player',skill:4});v=(await d.call(host,`sessions/${v.code}`)).session;
+  assert.equal(joined.session.upcomingRounds.length,3);assert.equal(joined.session.upcomingRounds[0].matches.length,2);
+  const path=`sessions/${v.code}/action`,planned=structuredClone(v.upcomingRounds);
+  assert.equal((await d.call(player,path,{type:'round',revision:v.revision,isHost:true})).status,403);
+  const start={type:'round',revision:v.revision};const race=await Promise.all([d.call(host,path,start),d.call(host,path,start)]);assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);v=race.find(r=>r.status===200)!.session;
+  assert.equal(v.upcomingRounds.length,2);assert.deepEqual(v.rounds[0].matches.map((m:any)=>m.teams),planned[0].matches.map((m:any)=>m.teams));
+  assert.equal((await d.call(host,path,{type:'override',matchId:v.rounds[0].matches[0].id,matchVersion:1,score:[11,10],note:'Not allowed',revision:v.revision})).status,400);
+  v=(await d.call(host,path,{type:'round',revision:v.revision})).session;assert.ok(v.rounds[0].matches.every((m:any)=>m.status==='completed'&&!m.score));
+  v=(await d.call(host,path,{type:'end',revision:v.revision})).session;assert.equal(v.upcomingRounds.length,0);assert.equal(v.status,'ended');assert.equal((await d.call(player,`sessions/${v.code}`)).session.leaderboard,null);
+ }finally{d.DB.raw.close();}
+});

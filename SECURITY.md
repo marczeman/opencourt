@@ -21,6 +21,8 @@ Anonymous identities are not verified real-world identities. A new browser profi
 | Submit result | Owner of a player actually allocated to that match |
 | Confirm/dispute | Owner of a player on the opposing team; cannot be submitter |
 | Override/void | Stored host; explanation required and recorded |
+| Change leaderboard visibility, including after ending | Stored host identity only |
+| Read leaderboard | Host sees all; players receive only rows permitted by the saved visibility setting |
 | Create one-use player link | Host, for an unclaimed roster entry |
 | Claim player entry | Possession of separate 256-bit one-use secret, unused and matching player |
 | Recover host access | Possession of separate 256-bit recovery secret |
@@ -31,9 +33,13 @@ The six-character join code is never an administrator credential. Host recovery 
 
 Every session mutation uses an atomic D1 update conditioned on the stored revision. A competing write receives HTTP 409 and must refresh. Commands do not blindly retry. Independent joins alone are retried against a new snapshot, up to five attempts, with membership and duplicate-name checks rerun each time.
 
-Scores carry an additional match version checked server-side. A result can move from playing to pending once. Only an opposing participant can move pending to confirmed/disputed. Completed results cannot be resubmitted. The host must explicitly override with a note. No new round starts until all prior matches are confirmed or void. Ending requires no unresolved match and blocks later mutations, apart from restoring host identity.
+Scores carry an additional match version checked server-side. A result can move from playing to pending once. Only an opposing participant can move pending to confirmed/disputed. Completed results cannot be resubmitted. The host must explicitly override with a note. No new round starts until all prior matches are confirmed or void. Ending requires no unresolved match and blocks later mutations, apart from restoring host identity and changing leaderboard visibility. These exceptions cannot change match results.
 
 All scores and settings are validated on the server. Each round retains its scoring format even if session settings later change. Ratings are derived by chronological replay rather than applied as an unguarded additive update.
+
+Leaderboard calculations and row filtering happen inside `publicView` on every API response. Hidden mode returns no leaderboard; top-half mode omits lower ranks and does not return a hidden player's personal rank. The server chooses host access from the stored identity, never a client role flag. Existing match history remains shared with session members, so this is a leaderboard presentation policy, not a promise that rankings cannot be reconstructed from scores. Previously viewed or exported standings cannot be recalled when visibility changes.
+
+Jumble plans are server-generated and stored with the session revision. Future assignments are readable by all session members but cannot receive scores. Only the host can start the next planned round. Plans use cloned fairness counters; actual opportunities are counted only at activation. Roster/settings changes rebuild future assignments without modifying started rounds. The server enforces the 1–50-round plan limit, prevents mode changes after starting, rejects score operations on unscored rounds, and completes unscored games without fabricated results when advancing or ending. Leaderboard `off` returns no board even for the host.
 
 ## Browser boundary
 

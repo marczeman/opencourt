@@ -9,8 +9,23 @@ A standalone, mobile-first pickleball doubles open-play app. No club branding, s
 - Fair court allocation first, then skill grouping, team balancing and partner/opponent variety.
 - Late arrivals, breaks and departures. Changes to availability take effect in the next round; existing assignments remain visible.
 - Participant submissions, opposing-team confirmation/dispute, host corrections and an activity record.
-- Live views that automatically synchronise every three seconds while visible. Connection status is shown, with immediate refresh on focus or reconnection. Ended sessions stop polling.
+- Live views that automatically synchronise every three seconds while visible. Connection status is shown, with immediate refresh on focus or reconnection. Ended sessions continue syncing leaderboard visibility.
 - Session summaries, history, CSV export, modest internal skill adjustments, and a local sample session.
+- Gauntlet and Jumble Doubles modes, optional scoring, and leaderboards with full, top-half, host-only or completely-off settings.
+
+## Play modes
+
+Gauntlet retains the original fair-time-first, skill-grouped, balanced-team scheduling. Each round is generated when the host starts it. Jumble Doubles ignores skill and keeps court-time selection first, then uses seeded search to minimise repeated partners and opponents. Its entire 1–50-round plan is generated on a cloned player state; future games never inflate actual play/rest counts. Everyone can see future rounds in the Rounds tab. Starting a round consumes its stored assignments atomically.
+
+Roster, availability, court-count and session-option changes rebuild only unstarted rounds. Current and past assignments stay intact. Jumble results do not change future pairings. Play mode can be changed only before the first round. Existing sessions default to Gauntlet with scoring on; new Jumble sessions default to scores and leaderboard off. The host can enable either mode's score recording, and each started round retains its own setting. Unscored games become `completed` when the host advances or ends; they have no invented score, win or rating change. Scored rounds still require results to be confirmed or voided before advancing.
+
+## Leaderboard
+
+Standings follow [Pickleheads' published Gauntlet criteria](https://www.pickleheads.com/guides/complete-round-robin-guide): win percentage, then average point difference per game. Only confirmed games count. Timed draws count as games but not wins. Pending/disputed/voided matches, rests and breaks do not affect standings. Unplayed players are unranked. Exact ties share a competition rank (1, 1, 3); calculations use integer cross-products before display rounding. The scheduling fairness algorithm is unchanged.
+
+When a leaderboard is enabled, the host sees all standings. Gauntlet sessions default to top half; Jumble sessions default to off; existing sessions without this setting remain hidden from players. Top half rounds the ranked-player count up and excludes any tied group that crosses halfway, so it never reveals the lower half or arbitrarily splits a tie. Hosts can change visibility in Results or Settings, even after the session ends. Off hides the board from everyone. Turning score recording off also turns the leaderboard off. The API returns only permitted leaderboard rows; the UI and CSV use that filtered response. Match results and histories remain visible and could be used to calculate standings independently: this setting controls the displayed leaderboard, not secrecy of game results.
+
+The setting is stored in the existing versioned session JSON, so no database schema migration is required. Ranking and visibility tests cover unequal game counts, draws, ties at the cutoff, corrections, voids, legacy sessions, host-only changes and concurrent writes.
 
 ## Free implementation and architecture
 
