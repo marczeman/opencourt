@@ -64,3 +64,19 @@ test('visibility is host-only, validates values and can change after the session
  assert.deepEqual(changed.rounds,s.rounds);assert.equal(changed.status,'ended');assert.equal(publicView(changed,'a',2).leaderboard,null);
  assert.equal(publicView(changed,'host',2).leaderboard!.entries.length,4);
 });
+
+test('Top N caps visible players without splitting tied groups and keeps full management standings',()=>{
+ const s=fixture([game('ab','cd',[11,6]),game('ef','gh',[11,10])]);s.leaderboardVisibility='top_n';
+ for(const [limit,expected] of [[1,0],[2,2],[3,2],[4,4],[7,6],[8,8],[200,8]]){
+  s.leaderboardLimit=limit;const board=leaderboardView(s,false)!;assert.equal(board.entries.length,expected);assert.ok(board.entries.length<=limit);assert.equal(board.cutoffTied,expected<Math.min(limit,8));assert.equal(leaderboardView(s,true)!.entries.length,8);
+ }
+ s.leaderboardLimit=3;assert.deepEqual(leaderboardView(s,false)!.entries.map(r=>r.playerId),['a','b']);
+ s.rounds=[];assert.deepEqual(leaderboardView(s,false),{entries:[],hasResults:false,cutoffTied:false});
+});
+
+test('Top N settings validate bounds and persist after ending without changing historical data',()=>{
+ const s=fixture([game('ab','cd',[11,10])]);s.status='ended';
+ for(const limit of [0,201,1.5,NaN,'4',null])assert.throws(()=>applyAction(s,'host',{type:'leaderboardVisibility',visibility:'top_n',limit:limit===null?'':limit}));
+ const changed=applyAction(s,'host',{type:'leaderboardVisibility',visibility:'top_n',limit:2});assert.equal(changed.leaderboardLimit,2);assert.deepEqual(changed.rounds,s.rounds);assert.equal(publicView(changed,'a',2).leaderboard!.entries.length,2);
+ assert.throws(()=>applyAction(s,'a',{type:'leaderboardVisibility',visibility:'top_n',limit:200,isHost:true}),/Only the host/);
+});

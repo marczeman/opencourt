@@ -8,7 +8,8 @@ export function cleanName(value:unknown){assert(typeof value==='string','Please 
 export function skillValue(value:unknown){const skill=Number(value);assert(Number.isFinite(skill)&&skill>=1&&skill<=6,'Choose a skill estimate between 1.0 and 6.0.');return skill;}
 export function makePlayer(name:unknown,skill:unknown,round:number,now:number,owner?:string):Player{return{id:crypto.randomUUID(),name:cleanName(name),owner,initialSkill:skillValue(skill),skill:skillValue(skill),status:'ready',joinedRound:round,played:0,rested:0,eligible:0,credit:0,consecutiveRests:0,lastPlayed:round-1,waitingSince:now};}
 export function settings(a:Action){const courts=Number(a.courts);assert(Number.isInteger(courts)&&courts>=1&&courts<=8,'Choose between 1 and 8 courts.');assert(['11','15','21','timed'].includes(String(a.scoring)),'Choose a scoring format.');return{courts,scoring:a.scoring as Scoring};}
-export function leaderboardVisibility(value:unknown):LeaderboardVisibility{assert(['full','top_half','none','off'].includes(String(value)),'Choose a leaderboard visibility.');return value as LeaderboardVisibility;}
+export function leaderboardVisibility(value:unknown):LeaderboardVisibility{assert(['full','top_half','top_n','none','off'].includes(String(value)),'Choose a leaderboard visibility.');return value as LeaderboardVisibility;}
+export function leaderboardLimit(value:unknown):number{assert(typeof value==='number'&&Number.isInteger(value)&&value>=1&&value<=200,'Choose a whole number of players from 1 to 200.');return value;}
 export const isManager=(s:Session,actor:string)=>s.host===actor||s.players.some(p=>p.owner===actor&&p.cohost===true);
 // Keep saved sessions compatible; previously started unscored rounds retain their policy.
 export function normaliseSession(original:Session):Session{const s=structuredClone(original);if(s.mode!=='jumble'){s.mode='auto_skill';s.recordScores=true;}return s;}
@@ -23,7 +24,7 @@ export function validateScore(value:unknown,format:Scoring):[number,number]{asse
 export function publicView(original:Session,actor:string,revision:number):View {
  const s=normaliseSession(original),manager=isManager(s,actor),isOwner=s.host===actor;
  const{host,recoveryHash,players,...rest}=s;
- return{...rest,leaderboardVisibility:s.leaderboardVisibility??'none',leaderboard:leaderboardView(s,manager),players:players.map(({owner,claimHash,claimRole,...p})=>p),rounds:s.rounds.map(r=>({...r,matches:r.matches.map(({submittedBy,confirmedBy,...m})=>m)})),revision,isHost:manager,isOwner,isCohost:manager&&!isOwner,myPlayerId:players.find(p=>p.owner===actor)?.id||null,claimableIds:isOwner?players.filter(p=>!p.cohost&&p.owner!==host).map(p=>p.id):[]};
+ return{...rest,leaderboardVisibility:s.leaderboardVisibility??'none',leaderboardLimit:s.leaderboardLimit??8,leaderboard:leaderboardView(s,manager),players:players.map(({owner,claimHash,claimRole,skill,initialSkill,...p})=>manager?{...p,skill,initialSkill}:p),rounds:s.rounds.map(r=>({...r,matches:r.matches.map(({submittedBy,confirmedBy,...m})=>m)})),revision,isHost:manager,isOwner,isCohost:manager&&!isOwner,myPlayerId:players.find(p=>p.owner===actor)?.id||null,claimableIds:isOwner?players.filter(p=>!p.cohost&&p.owner!==host).map(p=>p.id):[]};
 }
 export function applyAction(original:Session,actor:string,a:Action,now=Date.now()):Session {
  const s=normaliseSession(original),host=isManager(s,actor);
@@ -44,7 +45,7 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
   hostOnly();active();const p=s.players.find(x=>x.id===a.playerId);assert(p,'Player not found.',404);assert(['ready','break','left'].includes(String(a.status)),'Invalid availability.');
   if(p.status!=='ready'&&a.status==='ready'){p.waitingSince=now;p.consecutiveRests=0;}p.status=a.status as Player['status'];audit('availability',`${p.name}: ${p.status}`);
  }else if(a.type==='leaderboardVisibility'){
-  hostOnly();const visibility=leaderboardVisibility(a.visibility);assert(s.recordScores!==false||visibility==='off','Turn on score recording before enabling the leaderboard.');s.leaderboardVisibility=visibility;audit('leaderboardVisibility','Leaderboard visibility updated');
+  hostOnly();const visibility=leaderboardVisibility(a.visibility),limit=leaderboardLimit(a.limit??s.leaderboardLimit??8);assert(s.recordScores!==false||visibility==='off','Turn on score recording before enabling the leaderboard.');s.leaderboardVisibility=visibility;s.leaderboardLimit=limit;audit('leaderboardVisibility','Leaderboard visibility updated');
  }else if(a.type==='settings'){
   hostOnly();active();Object.assign(s,settings(a),playOptions(a,s));if(s.recordScores===false)s.leaderboardVisibility='off';s.title=cleanName(a.title);audit('settings','Session settings updated for the next round');
  }else if(a.type==='round'){

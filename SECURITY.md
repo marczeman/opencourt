@@ -18,6 +18,7 @@ Anyone with the code can inspect all rounds and save or correct any current-roun
 | Correct or void earlier results, including after ending | Host or co-host; explanation recorded |
 | Change leaderboard visibility | Host or co-host, including after ending |
 | Read leaderboard | Managers see all unless off; viewers receive the configured rows or no board |
+| Read starting/current strength estimates and movement | Host or co-host only; omitted from viewer responses and exports |
 | Create, replace or revoke co-host links/access | Session owner only |
 | Claim a co-host link | Possession of its separate 256-bit, explicitly privileged, one-use secret |
 | Recover owner access | Possession of the separate owner recovery secret |
@@ -38,7 +39,7 @@ Historical corrections update the specified score, standings, audit trail and de
 
 Auto Skill Match always requires score recording. Legacy mode names are normalised on read; previously started unscored rounds retain their original score policy. Jumble can disable scores; such games become completed with no fabricated result or rating movement. Future Jumble assignments are stored, visible to everyone and never scoreable before starting. Roster/settings changes rebuild only future rounds. Mode changes are rejected after the first round starts.
 
-Leaderboard calculations and filtering happen in every server response. Full, top half, host-only and off settings control the displayed board. Match history remains visible to everyone with the code and can be used to reconstruct standings independently. Previously viewed or exported standings cannot be recalled.
+Leaderboard calculations and filtering happen in every server response. Full, top half, top N, host-only and off settings control the displayed board. Top N accepts only whole numbers from 1 to 200 and uses the same boundary-tie exclusion as top half. Limits are checked on creation and manager-only updates, including after ending. Match history remains visible to everyone with the code and can be used to reconstruct standings independently. Previously viewed or exported standings cannot be recalled.
 
 ## Browser boundary and limits
 

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {api} from '../server/api';
+import {summaryRows} from '../src/session-summary';
 // @ts-expect-error Local Node SQLite adapter implements the D1 interface.
 import {localDatabase} from '../server/local-db.mjs';
 const origin='http://localhost';
@@ -76,4 +77,25 @@ test('Auto Skill Match requires scores; Jumble viewers see the exact future plan
 
 test('owner recovery is separate from the code and moves authority to the recovering device',async()=>{
  const d=await setup(4);try{assert.equal((await d.call(d.guest,d.path+'/recover',{secret:d.view.code})).status,403);const r=await d.call(d.guest,d.path+'/recover',{secret:d.created.recovery});assert.equal(r.status,200);assert.equal(r.session.isOwner,true);assert.equal((await d.read(d.host)).isHost,false);}finally{d.DB.raw.close();}
+});
+
+test('skill estimates are omitted from viewer reads, score responses and exports, but retained for managers',async()=>{
+ const d=await setup(4,{courts:1,leaderboardVisibility:'top_n',leaderboardLimit:2});
+ try{
+  const privateView=(v:any)=>{for(const p of v.players){assert.ok(!('skill' in p));assert.ok(!('initialSkill' in p));}assert.ok(!JSON.stringify(summaryRows(v)).includes('estimate'));};
+  privateView(await d.read(d.guest));assert.ok(d.view.players.every((p:any)=>typeof p.skill==='number'&&typeof p.initialSkill==='number'));assert.ok(JSON.stringify(summaryRows(d.view)).includes('Starting estimate'));
+  const id=d.view.players[0].id,link=await d.call(d.host,d.path+'/claim-link',{playerId:id,revision:d.view.revision}),cohost=await d.device();const claimed=await d.call(cohost,d.path+'/claim',{playerId:id,secret:link.claim});assert.ok(claimed.session.players.every((p:any)=>typeof p.skill==='number'));
+  await d.act({type:'round'});const m=d.view.rounds[0].matches[0];const submitted=await d.act({type:'submit',matchId:m.id,matchVersion:1,score:[11,10]},d.guest);assert.equal(submitted.status,200);privateView(submitted.session);
+  await d.act({type:'end'});const viewer=await d.read(d.guest);privateView(viewer);assert.equal(viewer.leaderboard.entries.length,2);assert.equal(viewer.leaderboardLimit,2);
+  await d.act({type:'revokeCohost',playerId:id});privateView(await d.read(cohost));
+ }finally{d.DB.raw.close();}
+});
+
+test('Top N creation, updates and concurrent writes enforce validated manager-only settings',async()=>{
+ const d=await setup(8,{leaderboardVisibility:'top_n',leaderboardLimit:3});
+ try{
+  assert.equal(d.view.leaderboardLimit,3);assert.equal((await d.act({type:'leaderboardVisibility',visibility:'top_n',limit:4},d.guest)).status,403);
+  for(const limit of [0,201,2.5,'5'])assert.equal((await d.call(d.host,'sessions',{courts:1,scoring:'11',leaderboardVisibility:'top_n',leaderboardLimit:limit})).status,400);
+  const revision=(await d.read()).revision,results=await Promise.all([2,6].map(limit=>d.call(d.host,d.path+'/action',{type:'leaderboardVisibility',visibility:'top_n',limit,revision})));assert.deepEqual(results.map(r=>r.status).sort(),[200,409]);assert.ok([2,6].includes((await d.read()).leaderboardLimit));
+ }finally{d.DB.raw.close();}
 });

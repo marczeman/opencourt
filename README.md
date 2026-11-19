@@ -4,6 +4,7 @@ A standalone, mobile-first pickleball doubles open-play app. No club branding, s
 
 ## What's included
 
+- Editable session names default to “Open play · 19 Nov 2026” using the host device’s current local date. Existing session names remain unchanged.
 - Host setup with 1–8 courts, a roster, 11/15/21-point or timed scoring (one-point wins accepted), and an optional deterministic seed.
 - Six-character join codes, locally rendered QR codes, anonymous viewing and score entry, and separate one-use co-host invitations.
 - Fair court allocation first, then skill grouping, team balancing and partner/opponent variety.
@@ -11,7 +12,7 @@ A standalone, mobile-first pickleball doubles open-play app. No club branding, s
 - Shared current-round score entry, validation when a host advances, historical corrections and an activity record.
 - Live views that automatically synchronise every three seconds while visible. Connection status is shown, with immediate refresh on focus or reconnection. Ended sessions continue syncing leaderboard visibility.
 - Session summaries, history, CSV export, modest internal skill adjustments, and a local sample session.
-- Auto Skill Match with required scoring, Jumble Doubles with optional scoring, and leaderboards with full, top-half, host-only or completely-off settings.
+- Auto Skill Match with required scoring, Jumble Doubles with optional scoring, and leaderboards with full, top-half, top-N, host-only or completely-off settings.
 
 ## Shared access and co-hosts
 
@@ -31,7 +32,9 @@ Roster, availability, court-count and session-option changes rebuild only unstar
 
 Standings use win percentage, then average point difference per game. Only confirmed games count. Timed draws count as games but not wins. Pending/disputed/voided matches, rests and breaks do not affect standings. Unplayed players are unranked. Exact ties share a competition rank (1, 1, 3); calculations use integer cross-products before display rounding. The scheduling fairness algorithm is unchanged.
 
-When a leaderboard is enabled, hosts and co-hosts see all standings. Auto Skill Match sessions default to top half; Jumble sessions default to off; existing sessions without this setting remain hidden from players. Top half rounds the ranked-player count up and excludes any tied group that crosses halfway, so it never reveals the lower half or arbitrarily splits a tie. Hosts can change visibility in Results or Settings, even after the session ends. Off hides the board from everyone. Turning score recording off also turns the leaderboard off. The API returns only permitted leaderboard rows; the UI and CSV use that filtered response. Match results and histories remain visible and could be used to calculate standings independently: this setting controls the displayed leaderboard, not secrecy of game results.
+When a leaderboard is enabled, hosts and co-hosts see all standings. Auto Skill Match sessions default to top half; Jumble sessions default to off; existing sessions without this setting remain hidden from players. Top half rounds the ranked-player count up and excludes any tied group that crosses halfway, so it never reveals the lower half or arbitrarily splits a tie. Top N adds a host-selected cap of 1–200 ranked players, with the same rule against splitting tied groups at the cutoff. Player leaderboards explicitly explain whether top half or top N is shown, and explain why ties can result in fewer rows. Hosts can change visibility in Results or Settings, even after the session ends; apply an edited N using “Apply limit”. Off hides the board from everyone. Turning score recording off also turns the leaderboard off. The API returns only permitted leaderboard rows; the UI and CSV use that filtered response. Match results and histories remain visible and could be used to calculate standings independently: this setting controls the displayed leaderboard, not secrecy of game results.
+
+Strength estimates and movements are management-only: hosts and co-hosts see them, while ordinary viewers see court-time counts and match results. Initial/current estimates are omitted from viewer API responses, mobile and desktop summaries, player/court cards, and CSV exports. Scheduling still uses the private server-side estimates.
 
 The setting is stored in the existing versioned session JSON, so no database schema migration is required. Ranking and visibility tests cover unequal game counts, draws, ties at the cutoff, corrections, voids, legacy sessions, host-only changes and concurrent writes.
 

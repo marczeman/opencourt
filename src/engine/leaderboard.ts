@@ -35,9 +35,9 @@ export function leaderboardView(session:Session,isHost:boolean):LeaderboardView|
  if(!isHost&&visibility==='none')return null;
  const all=calculateLeaderboard(session);
  if(isHost||visibility==='full')return{entries:all,hasResults:all.length>0,cutoffTied:false};
- const limit=Math.ceil(all.length/2),groupEnds=new Map<number,number>();
+ const limit=visibility==='top_n'?Math.min(session.leaderboardLimit??8,all.length):Math.ceil(all.length/2),groupEnds=new Map<number,number>();
  all.forEach((row,i)=>groupEnds.set(row.rank,i+1));
- // Never split a shared rank alphabetically or reveal the lower half via a tie.
+ // Never split a shared rank alphabetically or reveal rows beyond the host's limit.
  const entries=all.filter(row=>groupEnds.get(row.rank)!<=limit);
  return{entries,hasResults:all.length>0,cutoffTied:entries.length<limit};
 }
