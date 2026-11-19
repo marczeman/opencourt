@@ -4,6 +4,8 @@
 .history-round>summary{padding:16px 20px;font-size:13px;background:#f1f3e8;font-weight:600;cursor:pointer;min-height:48px}
 .history-round>summary>span{float:right;color:#758363;font-size:11px;font-weight:400}
 .roster-entry>summary{font-size:12px}
+.roster-label{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:.875rem}
+.roster-count{padding:5px 9px;border-radius:6px;background:#e9f0da;color:#25422e;font-size:.875rem;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
 .score-note{font-size:12px;margin:16px 0 20px;color:#6f7e60}
 .score-note>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:8px}
 .score-note>summary:after{content:'+';margin-left:auto;font-size:18px}
