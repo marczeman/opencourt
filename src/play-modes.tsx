@@ -1,5 +1,5 @@
 import {CalendarRange,ChevronDown} from 'lucide-react';
-import type {PlayMode,View} from './engine/types';
+import type {PlayMode,Round,View} from './engine/types';
 import './play-modes.css';
 
 export function PlayOptions({mode,onMode,recordScores,onScores,totalRounds,onRounds,locked=false}:{mode:PlayMode;onMode:(v:PlayMode)=>void;recordScores:boolean;onScores:(v:boolean)=>void;totalRounds:number;onRounds:(v:number)=>void;locked?:boolean}){
@@ -14,10 +14,17 @@ export function PlayOptions({mode,onMode,recordScores,onScores,totalRounds,onRou
 }
 
 export function RoundPlan({view}:{view:View}){
- const future=view.upcomingRounds??[],name=(id:string)=>view.players.find(p=>p.id===id)?.name??'Player';
- return <section className="round-plan"><div className="section-line"><h2><CalendarRange size={21}/> Upcoming rounds</h2><span className="subtle">{future.length} upcoming</span></div>
+ const future=view.upcomingRounds??[],current=view.status==='live'?view.rounds.at(-1):undefined;
+ return <section className="round-plan">
+ {current&&<section className="current-plan" aria-labelledby="current-round-heading"><div className="section-line"><h2 id="current-round-heading"><CalendarRange size={21}/> Current round</h2></div><PlannedRound key={current.number} round={current} view={view} current open/></section>}
+ <div className="section-line"><h2><CalendarRange size={21}/> Upcoming rounds</h2><span className="subtle">{future.length} upcoming</span></div>
  <p className="plan-explainer">Fair court time first, then fresh partners and opponents. Future rounds update if players, availability or courts change. Games already started stay as they are.</p>
  {future.length===0?<div className="empty-panel"><CalendarRange size={30}/><h3>{view.status==='ended'?'Session complete':view.rounds.length>=(view.totalRounds??8)?'All planned rounds have started':'Waiting for four ready players'}</h3><p>{view.status==='ended'?'Find played rounds in Results.':view.rounds.length>=(view.totalRounds??8)?'The host can extend the schedule in Settings.':'The full plan appears as soon as four players are ready.'}</p></div>:
- future.map((round,i)=>{const own=round.matches.find(m=>m.teams.flat().includes(view.myPlayerId??''));return <details className="planned-round" key={round.number} open={i===0}><summary><span>Round {round.number}<small>{own?`You: Court ${own.court}`:round.resting.includes(view.myPlayerId??'')?'You: resting':`${round.matches.length} courts · ${round.resting.length} resting`}</small></span><ChevronDown size={18}/></summary><div className="planned-matches">{round.matches.map(match=><div className={'planned-match '+(match===own?'your-match':'')} key={match.id}><strong>Court {match.court}</strong><span>{match.teams[0].map(name).join(' & ')}<small>vs</small>{match.teams[1].map(name).join(' & ')}</span></div>)}{round.resting.length>0&&<p className="planned-rest"><strong>Resting</strong> {round.resting.map(name).join(', ')}</p>}</div></details>;})}
+ future.map((round,i)=><PlannedRound key={round.number} round={round} view={view} open={!current&&i===0}/>)}
  </section>;
+}
+
+function PlannedRound({round,view,current=false,open}:{round:Round;view:View;current?:boolean;open:boolean}){
+ const name=(id:string)=>view.players.find(p=>p.id===id)?.name??'Player',own=round.matches.find(m=>m.teams.flat().includes(view.myPlayerId??''));
+ return <details className={'planned-round'+(current?' current-round':'')} open={open}><summary><span>Round {round.number}<small>{own?`You: Court ${own.court}`:round.resting.includes(view.myPlayerId??'')?'You: resting':`${round.matches.length} courts · ${round.resting.length} resting`}</small></span><ChevronDown size={18}/></summary><div className="planned-matches">{round.matches.map(match=><div className={'planned-match '+(match===own?'your-match':'')} key={match.id}><strong>Court {match.court}</strong><span>{match.teams[0].map(name).join(' & ')}<small>vs</small>{match.teams[1].map(name).join(' & ')}</span></div>)}{round.resting.length>0&&<p className="planned-rest"><strong>Resting</strong> {round.resting.map(name).join(', ')}</p>}</div></details>;
 }
