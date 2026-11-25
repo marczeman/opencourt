@@ -8,7 +8,9 @@ export interface Player {id:string;name:string;owner?:string;claimHash?:string;c
 export interface Match {id:string;court:number;teams:[string[],string[]];status:'scheduled'|'playing'|'pending'|'disputed'|'confirmed'|'completed'|'void';score?:[number,number];submittedBy?:string;submittedTeam?:number;confirmedBy?:string;version:number;note?:string}
 export interface Round {number:number;startedAt:number;scoring?:Scoring;recordScores?:boolean;matches:Match[];resting:string[];eligible:string[]}
 export interface Audit {at:number;action:string;detail:string}
-export interface Session {code:string;title:string;host:string;recoveryHash:string;courts:number;scoring:Scoring;mode?:PlayMode;recordScores?:boolean;totalRounds?:number;upcomingRounds?:Round[];leaderboardVisibility?:LeaderboardVisibility;leaderboardLimit?:number;seed:string;status:'lobby'|'live'|'ended';players:Player[];rounds:Round[];audit:Audit[];createdAt:number}
-export type ViewPlayer=Omit<Player,'owner'|'claimHash'|'claimRole'|'skill'|'initialSkill'>&Partial<Pick<Player,'skill'|'initialSkill'>>;
-export interface View extends Omit<Session,'host'|'recoveryHash'|'players'> {players:ViewPlayer[];leaderboard:LeaderboardView|null;revision:number;isHost:boolean;isOwner:boolean;isCohost:boolean;myPlayerId:string|null;claimableIds:string[]}
+export interface Cohost {id:string;name?:string;actor?:string;inviteHash?:string}
+export interface OrganiserView {id:string;name:string;role:'host'|'cohost'}
+export interface Session {code:string;title:string;host:string;hostName?:string;cohosts?:Cohost[];recoveryHash:string;courts:number;scoring:Scoring;mode?:PlayMode;recordScores?:boolean;totalRounds?:number;upcomingRounds?:Round[];leaderboardVisibility?:LeaderboardVisibility;leaderboardLimit?:number;seed:string;status:'lobby'|'live'|'ended';players:Player[];rounds:Round[];audit:Audit[];createdAt:number}
+export type ViewPlayer=Omit<Player,'owner'|'claimHash'|'claimRole'|'cohost'|'skill'|'initialSkill'>&Partial<Pick<Player,'skill'|'initialSkill'>>;
+export interface View extends Omit<Session,'host'|'recoveryHash'|'players'|'cohosts'> {players:ViewPlayer[];organisers:OrganiserView[];pendingCohostInvites:{id:string}[];myOrganiserId:string|null;leaderboard:LeaderboardView|null;revision:number;isHost:boolean;isOwner:boolean;isCohost:boolean;myPlayerId:string|null;claimableIds:string[]}
 export interface Action {type:string;[key:string]:unknown}

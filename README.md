@@ -18,7 +18,11 @@ A standalone, mobile-first pickleball doubles open-play app. No club branding, s
 
 The general session link opens immediately without a name or registration. Everyone can inspect current and previous rounds, view future Jumble rounds, and enter or correct any current game score. Only hosts/co-hosts manage the roster, settings and round advancement. Clicking **Validate & next** validates saved scores and locks that round against viewer changes. Ending also validates the final round.
 
-The owner uses **Players → player menu → Create co-host link** for chosen organisers. This separate one-use link grants full session management and historical result correction; it is not needed for ordinary viewing or score entry. The owner can remove co-host access from the same menu. Co-hosts cannot delegate further or obtain owner recovery access. Old ordinary player links must be replaced explicitly; they never silently gain admin rights.
+The host enters a public organiser name when creating a session. Host names do not add players: everyone who is playing, including organisers, belongs in the normal roster. The compact **Hosts** panel appears on every session tab and shows the host and accepted co-hosts, with an explanation that they can help, manage players and advance rounds. Organisers can edit their own display name there.
+
+The owner uses **Hosts → Invite co-host** to create a private one-use invitation, independently of the roster. The recipient enters their name and explicitly accepts before gaining full session management and historical result correction. Only the owner can replace/cancel pending invitations or remove a co-host's access. Pending invitations are not shown to other viewers. Co-hosts cannot delegate further or obtain owner recovery access.
+
+Existing roster-linked co-hosts are migrated to separate organiser records, retaining their names and authority. Explicit unused co-host links still work and ask for a name; old ordinary player links never gain admin rights. Existing players and match history remain intact. Legacy hosts inherit their linked player name where available; otherwise the Hosts panel prompts them to add a name. These fields are stored in the existing session JSON, so no SQL schema migration is needed.
 
 Historical corrections change standings and derived current estimates, without changing any later match allocation or saved result. They can influence newly generated Auto Skill Match rounds. Stale edits and competing advances are rejected rather than overwriting another device's work.
 
@@ -110,7 +114,7 @@ Confirmed results replay chronologically from starting estimates. Each match cha
 
 - Up to 200 roster entries, 8 courts and 300 rounds per session; exhaustive fixed-roster tests cover 4–40 players.
 - Up to 20 sessions per anonymous identity per day. This is a basic abuse limit, not a comprehensive anti-bot service.
-- Hosts maintain the playing roster. Ordinary viewers need no individual player identity; opening the link does not add them to the roster. Co-host links associate one selected roster player with a device.
+- Hosts maintain the playing roster. Ordinary viewers need no individual player identity; opening the link does not add them to the roster. Organiser roles are separate from the roster; names identify who to ask for help, and private device identities determine permissions. Up to 20 co-hosts or pending invitations per session.
 - A host recovery link grants full host access. Save it privately. Recovery moves host authority to the recovering device; the old device's host role is removed.
 - Clearing browser cookies loses privileged device access. The owner can recover using the private recovery link, or revoke/reissue a co-host invitation for a new device.
 - Sessions have no automatic expiry or public directory. Anyone with the code can inspect an active or ended session, including its roster and results. Do not use sensitive information as a display name.

@@ -10,9 +10,22 @@ export function makePlayer(name:unknown,skill:unknown,round:number,now:number,ow
 export function settings(a:Action){const courts=Number(a.courts);assert(Number.isInteger(courts)&&courts>=1&&courts<=8,'Choose between 1 and 8 courts.');assert(['11','15','21','timed'].includes(String(a.scoring)),'Choose a scoring format.');return{courts,scoring:a.scoring as Scoring};}
 export function leaderboardVisibility(value:unknown):LeaderboardVisibility{assert(['full','top_half','top_n','none','off'].includes(String(value)),'Choose a leaderboard visibility.');return value as LeaderboardVisibility;}
 export function leaderboardLimit(value:unknown):number{assert(typeof value==='number'&&Number.isInteger(value)&&value>=1&&value<=200,'Choose a whole number of players from 1 to 200.');return value;}
-export const isManager=(s:Session,actor:string)=>s.host===actor||s.players.some(p=>p.owner===actor&&p.cohost===true);
+export const isManager=(s:Session,actor:string)=>s.host===actor||!!s.cohosts?.some(c=>c.actor===actor);
 // Keep saved sessions compatible; previously started unscored rounds retain their policy.
-export function normaliseSession(original:Session):Session{const s=structuredClone(original);if(s.mode!=='jumble'){s.mode='auto_skill';s.recordScores=true;}return s;}
+export function normaliseSession(original:Session):Session{
+ const s=structuredClone(original);if(s.mode!=='jumble'){s.mode='auto_skill';s.recordScores=true;}
+ s.hostName??=s.players.find(p=>p.owner===s.host)?.name??'';
+ if(!s.cohosts){
+  s.cohosts=[];
+  for(const p of s.players){
+   if(p.cohost&&p.owner&&p.owner!==s.host&&!s.cohosts.some(c=>c.actor===p.owner))s.cohosts.push({id:p.id,name:p.name,actor:p.owner});
+   else if(p.claimHash&&p.claimRole==='cohost')s.cohosts.push({id:p.id,name:p.name,inviteHash:p.claimHash});
+  }
+ }
+ // Legacy roster associations may personalise views, but never grant organiser access.
+ for(const p of s.players){delete p.cohost;delete p.claimHash;delete p.claimRole;}
+ return s;
+}
 export function playOptions(a:Action,current?:Session):{mode:PlayMode;recordScores:boolean;totalRounds:number}{
  const requested=a.mode??current?.mode??'auto_skill',mode=requested==='gauntlet'?'auto_skill':requested;assert(mode==='auto_skill'||mode==='jumble','Choose a play mode.');
  const recordScores=a.recordScores??(mode==='auto_skill'?true:current?.recordScores??false);assert(typeof recordScores==='boolean','Choose whether to record scores.');assert(mode!=='auto_skill'||recordScores,'Auto Skill Match requires score recording.');
@@ -23,8 +36,8 @@ export function playOptions(a:Action,current?:Session):{mode:PlayMode;recordScor
 export function validateScore(value:unknown,format:Scoring):[number,number]{assert(Array.isArray(value)&&value.length===2,'Enter both scores.');const [a,b]=value;assert(Number.isInteger(a)&&Number.isInteger(b)&&a>=0&&b>=0&&a<=99&&b<=99,'Scores must be whole numbers from 0 to 99.');if(format!=='timed'){const target=Number(format),hi=Math.max(a,b),lo=Math.min(a,b);assert(hi>=target&&hi>lo,`Play to ${target}. Please enter a completed score with a winning team.`);}return[a,b];}
 export function publicView(original:Session,actor:string,revision:number):View {
  const s=normaliseSession(original),manager=isManager(s,actor),isOwner=s.host===actor;
- const{host,recoveryHash,players,...rest}=s;
- return{...rest,leaderboardVisibility:s.leaderboardVisibility??'none',leaderboardLimit:s.leaderboardLimit??8,leaderboard:leaderboardView(s,manager),players:players.map(({owner,claimHash,claimRole,skill,initialSkill,...p})=>manager?{...p,skill,initialSkill}:p),rounds:s.rounds.map(r=>({...r,matches:r.matches.map(({submittedBy,confirmedBy,...m})=>m)})),revision,isHost:manager,isOwner,isCohost:manager&&!isOwner,myPlayerId:players.find(p=>p.owner===actor)?.id||null,claimableIds:isOwner?players.filter(p=>!p.cohost&&p.owner!==host).map(p=>p.id):[]};
+ const{host,recoveryHash,players,cohosts,...rest}=s;
+ return{...rest,organisers:[{id:'host',name:s.hostName??'',role:'host'},...cohosts!.filter(c=>c.actor&&c.actor!==host).map(c=>({id:c.id,name:c.name??'',role:'cohost' as const}))],pendingCohostInvites:isOwner?cohosts!.filter(c=>!c.actor&&c.inviteHash).map(c=>({id:c.id})):[],myOrganiserId:isOwner?'host':cohosts!.find(c=>c.actor===actor)?.id??null,leaderboardVisibility:s.leaderboardVisibility??'none',leaderboardLimit:s.leaderboardLimit??8,leaderboard:leaderboardView(s,manager),players:players.map(({owner,claimHash,claimRole,cohost,skill,initialSkill,...p})=>manager?{...p,skill,initialSkill}:p),rounds:s.rounds.map(r=>({...r,matches:r.matches.map(({submittedBy,confirmedBy,...m})=>m)})),revision,isHost:manager,isOwner,isCohost:manager&&!isOwner,myPlayerId:players.find(p=>p.owner===actor)?.id||null,claimableIds:[]};
 }
 export function applyAction(original:Session,actor:string,a:Action,now=Date.now()):Session {
  const s=normaliseSession(original),host=isManager(s,actor);
@@ -38,7 +51,9 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
  };
  if(a.type==='join'){throw new AppError('Open the session link to view and enter scores. Ask a host to add you to the playing roster.',403);
  }else if(a.type==='revokeCohost'){
-  assert(s.host===actor,'Only the session owner can manage co-host access.',403);const p=s.players.find(p=>p.id===a.playerId);assert(p,'Player not found.',404);p.cohost=false;delete p.claimHash;delete p.claimRole;audit('cohost',`Co-host access removed for ${p.name}`);
+  assert(s.host===actor,'Only the session owner can manage co-host access.',403);const c=s.cohosts!.find(c=>c.id===(a.organiserId??a.playerId));assert(c,'Co-host invitation or organiser not found.',404);s.cohosts=s.cohosts!.filter(x=>x!==c);audit('cohost',c.actor?`Co-host access removed for ${c.name}`:'Co-host invitation cancelled');
+ }else if(a.type==='organiserName'){
+  hostOnly();const name=cleanName(a.name);if(s.host===actor)s.hostName=name;else s.cohosts!.find(c=>c.actor===actor)!.name=name;audit('organiserName',`${s.host===actor?'Host':'Co-host'} display name updated to ${name}`);
  }else if(a.type==='addPlayer'){
   hostOnly();active();assert(s.players.length<200,'This session has reached its 200-player limit.');const p=makePlayer(a.name,a.skill,s.rounds.length+1,now);assert(!s.players.some(x=>x.name.toLowerCase()===p.name.toLowerCase()),'That name is already on the roster.');s.players.push(p);
  }else if(a.type==='availability'){

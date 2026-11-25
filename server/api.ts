@@ -34,12 +34,12 @@ export async function api(request:Request,env:{DB:Database}):Promise<Response>{
    if(body.roster&&!Array.isArray(body.roster))throw new AppError('Invalid roster.');
    const roster=body.roster||[];if(roster.length>199)throw new AppError('Use up to 200 players.');
    const players=roster.map((p:any)=>makePlayer(p.name,p.skill,1,now));
-   if(body.hostName)players.unshift(makePlayer(body.hostName,body.hostSkill||3,1,now,actor));
+   const hostName=cleanName(body.hostName);
    if(new Set(players.map((p:any)=>p.name.toLowerCase())).size!==players.length)throw new AppError('Use a different display name for each player.');
    const seed=String(body.seed||token().slice(0,12)).slice(0,80);
    for(let attempt=0;attempt<5;attempt++){
     const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',bytes=crypto.getRandomValues(new Uint8Array(6)),code=Array.from(bytes,b=>alphabet[b%32]).join('');
-    const s:Session={code,title,host:actor,recoveryHash:await hash(recovery),...config,seed,status:'lobby',players,rounds:[],audit:[{at:now,action:'created',detail:'Session created'}],createdAt:now};
+    const s:Session={code,title,host:actor,hostName,cohosts:[],recoveryHash:await hash(recovery),...config,seed,status:'lobby',players,rounds:[],audit:[{at:now,action:'created',detail:'Session created'}],createdAt:now};
     refreshPlan(s,now);
     const result=await env.DB.prepare('INSERT OR IGNORE INTO sessions (code,state,revision,created_at) VALUES (?,?,1,?)').bind(code,JSON.stringify(s),now).run();
     if(result.meta.changes)return json({session:publicView(s,actor,1),recovery},201);
@@ -65,16 +65,19 @@ export async function api(request:Request,env:{DB:Database}):Promise<Response>{
     throw new AppError('Another device updated this session. Review the latest view and try again.',409);
   }else if(operation==='claim-link'){
    if(s.host!==actor)throw new AppError('Only the session owner can create co-host links.',403);
-   if(body.revision!==row.revision)throw new AppError('The roster has changed. Try again.',409);
-   const player=s.players.find(p=>p.id===body.playerId);if(!player||player.cohost||player.owner===s.host)throw new AppError('Choose a roster player who is not already a host.',409);
-   const secret=token();player.claimHash=await hash(secret);player.claimRole='cohost';extra={claim:secret,playerId:player.id};
+   if(body.revision!==row.revision)throw new AppError('The session has changed. Try again.',409);
+   let cohost=body.organiserId?s.cohosts!.find(c=>c.id===body.organiserId):undefined;
+   if(body.organiserId&&(!cohost||cohost.actor))throw new AppError('Choose a pending co-host invitation.',409);
+   if(body.playerId)throw new AppError('Co-hosts are now invited separately from the roster. Refresh and use Hosts → Invite co-host.');
+   if(!cohost){if(s.cohosts!.length>=20)throw new AppError('Use up to 20 co-hosts or pending invitations.',429);cohost={id:crypto.randomUUID()};s.cohosts!.push(cohost);}
+   const secret=token();cohost.inviteHash=await hash(secret);extra={claim:secret,organiserId:cohost.id};
   }else if(operation==='claim'){
-   if(s.players.some(p=>p.owner===actor&&p.id!==body.playerId))throw new AppError('This device already belongs to another player in this session.',409);
-   const player=s.players.find(p=>p.id===body.playerId),digest=await hash(String(body.secret||''));
-   if(!player||!player.claimHash||player.claimRole!=='cohost'||digest!==player.claimHash)throw new AppError('This co-host link is invalid, expired or already used. Ask the host for a new link.',403);
-   player.owner=actor;player.cohost=true;delete player.claimHash;delete player.claimRole;s.audit.push({at:Date.now(),action:'cohost',detail:`${player.name} joined as co-host`});
+   const cohost=s.cohosts!.find(c=>c.id===(body.organiserId??body.playerId)),digest=await hash(String(body.secret||''));
+   if(!cohost||cohost.actor||!cohost.inviteHash||digest!==cohost.inviteHash)throw new AppError('This co-host link is invalid or already used. Ask the host for a new link.',403);
+   if(s.host===actor||s.cohosts!.some(c=>c.actor===actor))throw new AppError('This browser already has organiser access. Open the invitation on the co-host’s device.',409);
+   cohost.name=cleanName(body.name);cohost.actor=actor;delete cohost.inviteHash;s.audit.push({at:Date.now(),action:'cohost',detail:`${cohost.name} joined as co-host`});
   }else if(operation==='recover'){
-   if(await hash(String(body.secret||''))!==s.recoveryHash)throw new AppError('That host recovery link is not valid.',403);s.host=actor;s.audit.push({at:Date.now(),action:'recovery',detail:'Host access restored on a device'});
+   if(await hash(String(body.secret||''))!==s.recoveryHash)throw new AppError('That host recovery link is not valid.',403);s.host=actor;s.cohosts=s.cohosts!.filter(c=>c.actor!==actor);s.audit.push({at:Date.now(),action:'recovery',detail:'Host access restored on a device'});
   }
   const changed=await env.DB.prepare('UPDATE sessions SET state = ?, revision = revision + 1 WHERE code = ? AND revision = ?').bind(JSON.stringify(s),code,row.revision).run();
   if(!changed.meta.changes)throw new AppError('The session changed. Please try again.',409);
