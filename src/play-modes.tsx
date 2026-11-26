@@ -2,12 +2,12 @@ import {CalendarRange,ChevronDown} from 'lucide-react';
 import type {PlayMode,Round,View} from './engine/types';
 import './play-modes.css';
 
-export function PlayOptions({mode,onMode,recordScores,onScores,totalRounds,onRounds,locked=false}:{mode:PlayMode;onMode:(v:PlayMode)=>void;recordScores:boolean;onScores:(v:boolean)=>void;totalRounds:number;onRounds:(v:number)=>void;locked?:boolean}){
+export function PlayOptions({mode,onMode,recordScores,onScores,totalRounds,onRounds,locked=false}:{mode:PlayMode;onMode:(v:PlayMode)=>void;recordScores:boolean;onScores:(v:boolean)=>void;totalRounds:string;onRounds:(v:string)=>void;locked?:boolean}){
  return <div className="play-options"><span className="play-options-label">Play style</span><div className="mode-choices">
   <label className={mode==='auto_skill'?'chosen':''}><input type="radio" aria-label="Auto Skill Match" checked={mode==='auto_skill'} disabled={locked} onChange={()=>onMode('auto_skill')}/><span><strong>Auto Skill Match</strong><small>Fair turns, similar skills. Matchups each round.</small></span></label>
   <label className={mode==='jumble'?'chosen':''}><input type="radio" aria-label="Jumble doubles" checked={mode==='jumble'} disabled={locked} onChange={()=>onMode('jumble')}/><span><strong>Jumble doubles</strong><small>Fair turns, fresh partners. See the whole plan.</small></span></label>
  </div>{locked&&<p className="mode-hint">Play style is fixed once the first round starts.</p>}
- {mode==='jumble'&&<label>Total scheduled rounds<input type="number" inputMode="numeric" min={1} max={50} required value={totalRounds} onChange={e=>onRounds(Number(e.target.value))}/><small>You can extend the plan later, up to 50 rounds.</small></label>}
+ {mode==='jumble'&&<label>Total scheduled rounds<input type="number" inputMode="numeric" min={1} max={50} required value={totalRounds} onChange={e=>onRounds(e.target.value)}/><small>You can extend the plan later, up to 50 rounds.</small></label>}
  {mode==='auto_skill'?<p className="mode-hint">Scores required. Validated results refine skill estimates for the next round.</p>:<label>Score recording<select value={recordScores?'on':'off'} onChange={e=>onScores(e.target.value==='on')}><option value="on">On · record results</option><option value="off">Off · just play and rotate</option></select></label>}
  {!recordScores&&<p className="mode-hint">No score entry or leaderboard. The host moves everyone on when a round finishes.</p>}
  </div>;
