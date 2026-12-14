@@ -1,3 +1,4 @@
+import {fit} from './balanced';
 import type {LeaderboardEntry,LeaderboardView,Session} from './types';
 
 // Ranking criteria: wins / games, then point difference / games.
@@ -30,6 +31,19 @@ export function calculateLeaderboard(session:Pick<Session,'players'|'rounds'>):L
 }
 
 export function leaderboardView(session:Session,isHost:boolean):LeaderboardView|null{
+ const board=rankedSubset(session,isHost);
+ if(!board||isHost||!board.entries.length)return board;
+ const showEstimate=session.leaderboardVisibility==='top_n'&&session.leaderboardFields?.strength===true;
+ const contributions=showEstimate&&session.mode==='balanced'?fit(session):null;
+ board.entries=board.entries.map(({wins,losses,draws,...row})=>{
+  const i=session.players.findIndex(p=>p.id===row.playerId);
+  return {...row,...(session.leaderboardFields?.record===false?{}:{wins,losses,draws}),
+   ...(showEstimate&&i>=0?{estimate:Number((contributions?3+contributions[i]/4:session.players[i].skill).toFixed(2))}:{})};
+ });
+ return board;
+}
+
+function rankedSubset(session:Session,isHost:boolean):LeaderboardView|null{
  const visibility=session.leaderboardVisibility??'none';
  if(visibility==='off')return null;
  if(!isHost&&visibility==='none')return null;

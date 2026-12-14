@@ -13,6 +13,39 @@ async function setup(n=8,options:any={}){const d=await context(),host=await d.de
  const act=async(body:any,cookie=host)=>{const r=await d.call(cookie,path+'/action',{...body,revision:(await read(cookie)).revision});if(r.status===200)view=r.session;return r;};
  return{...d,host,guest,created,path,read,act,get view(){return view;}};}
 
+test('public record and estimate options apply after the cutoff and never change rank or roster privacy',async()=>{
+ for(const mode of ['balanced','jumble','auto_skill']){
+  const d=await setup(8,{mode,recordScores:true,leaderboardVisibility:'top_n',leaderboardLimit:3,leaderboardFields:{record:true,strength:false}});
+  try{
+   await d.act({type:'round'});
+   for(const m of d.view.rounds[0].matches)await d.act({type:'override',matchId:m.id,matchVersion:m.version,score:[11,m.court],note:'Entered'});
+   const before=(await d.read(d.guest)).leaderboard.entries;
+   assert.equal(before.length,2);
+   assert.equal(before[0].wins,1);
+   assert.equal(before[0].estimate,undefined);
+   const update={type:'leaderboardVisibility',visibility:'top_n',limit:3,fields:{record:false,strength:true}};
+   assert.equal((await d.act(update,d.guest)).status,403);
+   assert.equal((await d.act({...update,fields:{record:1,strength:true}})).status,400);
+   assert.equal((await d.act(update)).status,200);
+   const publicSession=await d.read(d.guest);
+   const display=(await d.call(d.host,d.path+'/display')).display;
+   assert.deepEqual(display.board,publicSession.leaderboard);
+   assert.deepEqual(display.board.entries.map((r:any)=>r.playerId),before.map((r:any)=>r.playerId));
+   assert.ok(display.players.every((p:any)=>p.skill===undefined&&p.estimate===undefined));
+   assert.ok(publicSession.players.every((p:any)=>p.skill===undefined&&p.estimate===undefined));
+   for(const r of display.board.entries){
+    assert.equal(r.estimate,Number(d.view.players.find((p:any)=>p.id===r.playerId).skill.toFixed(2)));
+    assert.equal(r.wins,undefined);assert.equal(r.losses,undefined);
+   }
+   assert.ok(d.view.leaderboard.entries.every((r:any)=>typeof r.wins==='number'));
+   await d.act({...update,visibility:'full'});
+   assert.ok((await d.read(d.guest)).leaderboard.entries.every((r:any)=>r.estimate===undefined));
+   await d.act({type:'leaderboardVisibility',visibility:'top_n',limit:3});
+   assert.equal((await d.read(d.guest)).leaderboard.entries[0].estimate,undefined);
+  }finally{d.DB.raw.close();}
+ }
+});
+
 test('adaptive Jumble on the API reveals only started courts and keeps host estimates private',async()=>{
  const d=await setup(15,{mode:'balanced',courts:3,scoring:'15'});
  try{

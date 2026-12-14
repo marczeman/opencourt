@@ -16,6 +16,11 @@ export function skillValue(value:unknown){const skill=Number(value);assert(Numbe
 export function makePlayer(name:unknown,skill:unknown,round:number,now:number,owner?:string):Player{return{id:crypto.randomUUID(),name:cleanName(name),owner,initialSkill:skillValue(skill),skill:skillValue(skill),status:'ready',joinedRound:round,played:0,rested:0,eligible:0,credit:0,consecutiveRests:0,lastPlayed:round-1,waitingSince:now};}
 export function settings(a:Action){const courts=Number(a.courts);assert(Number.isInteger(courts)&&courts>=1&&courts<=8,'Choose between 1 and 8 courts.');assert(['11','15','21','timed'].includes(String(a.scoring)),'Choose a scoring format.');return{courts,scoring:a.scoring as Scoring};}
 export function leaderboardVisibility(value:unknown):LeaderboardVisibility{assert(['full','top_half','top_n','none','off'].includes(String(value)),'Choose a leaderboard visibility.');return value as LeaderboardVisibility;}
+export function leaderboardFields(value:unknown,visibility:LeaderboardVisibility){
+ if(value===undefined)return {record:true,strength:false};
+ assert(value&&typeof value==='object'&&'record' in value&&typeof value.record==='boolean'&&'strength' in value&&typeof value.strength==='boolean','Choose which leaderboard details to show.');
+ return {record:value.record,strength:visibility==='top_n'&&value.strength};
+}
 export function leaderboardLimit(value:unknown):number{assert(typeof value==='number'&&Number.isInteger(value)&&value>=1&&value<=200,'Choose a whole number of players from 1 to 200.');return value;}
 export const isManager=(s:Session,actor:string)=>s.host===actor||!!s.cohosts?.some(c=>c.actor===actor);
 // Keep saved sessions compatible; previously started unscored rounds retain their policy.
@@ -78,7 +83,7 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
   hostOnly();active();const p=s.players.find(x=>x.id===a.playerId);assert(p,'Player not found.',404);assert(['ready','break','left'].includes(String(a.status)),'Invalid availability.');
   if(p.status!=='ready'&&a.status==='ready'){p.waitingSince=now;p.consecutiveRests=0;}p.status=a.status as Player['status'];audit('availability',`${p.name}: ${p.status}`);
  }else if(a.type==='leaderboardVisibility'){
-  hostOnly();const visibility=leaderboardVisibility(a.visibility),limit=leaderboardLimit(a.limit??s.leaderboardLimit??8);assert(s.recordScores!==false||visibility==='off','Turn on score recording before enabling the leaderboard.');s.leaderboardVisibility=visibility;s.leaderboardLimit=limit;audit('leaderboardVisibility','Leaderboard visibility updated');
+  hostOnly();const visibility=leaderboardVisibility(a.visibility),limit=leaderboardLimit(a.limit??s.leaderboardLimit??8);assert(s.recordScores!==false||visibility==='off','Turn on score recording before enabling the leaderboard.');s.leaderboardFields=leaderboardFields(a.fields===undefined?s.leaderboardFields:a.fields,visibility);s.leaderboardVisibility=visibility;s.leaderboardLimit=limit;audit('leaderboardVisibility','Leaderboard visibility updated');
  }else if(a.type==='renameSession'){
   hostOnly();s.title=cleanTitle(a.title);audit('renameSession','Session name updated');
  }else if(a.type==='settings'){
@@ -86,7 +91,7 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
   const opts={...settings(a),...playOptions(a,s)};
   const changed=s.courts!==opts.courts||s.scoring!==opts.scoring||s.mode!==opts.mode||s.recordScores!==opts.recordScores||s.totalRounds!==opts.totalRounds;
   Object.assign(s,opts);
-  if(s.recordScores===false)s.leaderboardVisibility='off';
+  if(s.recordScores===false){s.leaderboardVisibility='off';s.leaderboardFields=leaderboardFields(s.leaderboardFields,'off');}
   s.title=cleanTitle(a.title);
   if(changed)refreshPlan(s,now);
   audit('settings','Session settings updated');

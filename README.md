@@ -22,6 +22,10 @@ The server fixes playing time first using the regular credit rotation. It fits c
 
 The engine in `src/engine/balanced.ts` uses exact random expectations through 24 players and deterministic sampling above that. Its iteration budget scales down for big schedules. Run `pnpm exec tsx scripts/simulate-balanced.ts 6 3000` for six seeds per scenario and 3,000 iterations, optionally followed by `--json`. Compare adaptive with the original weights, static optimisation, random and greedy grouping. The simulation uses synthetic rally scores, with checkpoints after rounds 9–11. Gap metrics use latent strength and the heuristic logistic model, not observed wins. Rankings are always computed by the app's leaderboard. The default settings increase regularisation and repeat penalties after testing. Real session data may give different results.
 
+## Public leaderboard details
+
+Hosts and co-hosts can choose whether the participant leaderboard and court display show win–loss records. Records default to visible and include draws for timed matches. Estimated strength is opt-in for Top N only and resets when leaving that visibility. The server filters tied groups and the rank cutoff before attaching estimates. The public roster and court-time table remain free of estimates. Hosts retain full records. These presentation settings do not affect rankings or hide individual match scores.
+
 ## Courtside display and corrections
 
 Open **Display** from a session or use **Invite → Copy display link** to open it on a separate tablet. The read-only page at `/?display=CODE` refreshes every three seconds and shows the public leaderboard alongside the courts. Use a non-host browser on an unattended device. Full screen hides browser controls but does not lock the device.
