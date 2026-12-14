@@ -80,6 +80,8 @@ The local SQLite adapter exercises the same SQL and atomic revision checks as D1
 
 ## Deploy with Sites
 
+Jumble doubles has an **Export PDF** button in Round Plan. It downloads a single A4 sheet containing every available played, current and future round, a numbered roster, compact court pairings, resting players and a public session QR. Numbers follow roster order and remain unchanged when players take breaks or leave. The export never recalculates pairings or includes skill estimates, host credentials or private invitation links. Its snapshot notice explains that future rounds may change. The layout selects portrait or landscape and scales down for large plans. PDF generation runs locally in the browser, with no paid service or upload; the PDF and QR libraries load only when Export PDF is pressed.
+
 The existing project is declared in `.openai/hosting.json`. Keep its `project_id` unchanged for updates. `d1: "DB"` asks Sites to provision and bind the database. No runtime secrets are needed.
 
 1. Run tests and type checking.

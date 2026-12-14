@@ -1,4 +1,5 @@
-import {CalendarRange,ChevronDown} from 'lucide-react';
+import {useState} from 'react';
+import {CalendarRange,ChevronDown,Download,LoaderCircle} from 'lucide-react';
 import type {PlayMode,Round,View} from './engine/types';
 import './play-modes.css';
 
@@ -14,8 +15,18 @@ export function PlayOptions({mode,onMode,recordScores,onScores,totalRounds,onRou
 }
 
 export function RoundPlan({view}:{view:View}){
+ const [exporting,setExporting]=useState(false),[exportMessage,setExportMessage]=useState('');
  const future=view.upcomingRounds??[],current=view.status==='live'?view.rounds.at(-1):undefined;
+ const exportPdf=async()=>{
+  if(exporting)return;setExporting(true);setExportMessage('');
+  const snapshot=structuredClone(view);
+  try{const {exportSchedulePdf}=await import('./schedule-pdf');const fontSize=await exportSchedulePdf(snapshot,window.location.origin);setExportMessage(fontSize<8?'PDF ready. This large schedule uses small print to fit one A4 page.':'PDF ready. Print at actual size on A4.');}
+  catch(error){setExportMessage(error instanceof Error?error.message:'Could not export the schedule. Please try again.');}
+  finally{setExporting(false);}
+ };
  return <section className="round-plan">
+ <div className="schedule-export"><span>Full schedule · one A4 page</span><button className="button outline" type="button" disabled={exporting||!view.rounds.length&&!future.length} onClick={exportPdf}>{exporting?<LoaderCircle size={18} className="spin"/>:<Download size={18}/>} {exporting?'Preparing PDF…':'Export PDF'}</button></div>
+ {exportMessage&&<p className="schedule-export-message" role="status">{exportMessage}</p>}
  {current&&<section className="current-plan" aria-labelledby="current-round-heading"><div className="section-line"><h2 id="current-round-heading"><CalendarRange size={21}/> Current round</h2></div><PlannedRound key={current.number} round={current} view={view} current open/></section>}
  <div className="section-line"><h2><CalendarRange size={21}/> Upcoming rounds</h2><span className="subtle">{future.length} upcoming</span></div>
  <p className="plan-explainer">Fair court time first, then fresh partners and opponents. Future rounds update if players, availability or courts change. Games already started stay as they are.</p>
