@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {api,hash} from '../server/api';
+import {winningTeam,resultLabel} from '../src/engine/display';
 import {summaryRows} from '../src/session-summary';
 // @ts-expect-error Local Node SQLite adapter implements the D1 interface.
 import {localDatabase} from '../server/local-db.mjs';
@@ -11,6 +12,74 @@ async function setup(n=8,options:any={}){const d=await context(),host=await d.de
  const read=async(cookie=host)=>(await d.call(cookie,path)).session;
  const act=async(body:any,cookie=host)=>{const r=await d.call(cookie,path+'/action',{...body,revision:(await read(cookie)).revision});if(r.status===200)view=r.session;return r;};
  return{...d,host,guest,created,path,read,act,get view(){return view;}};}
+
+test('score emphasis follows the winning pair in entry order and leaves unscored matches and draws neutral',()=>{
+ assert.equal(winningTeam({score:[13,15],status:'confirmed'}),1);
+ assert.equal(winningTeam({score:[15,14],status:'confirmed'}),0);
+ assert.equal(winningTeam({score:[15,15],status:'confirmed'}),null);
+ assert.equal(resultLabel({score:[15,15],status:'confirmed'}),'Draw');
+ assert.equal(winningTeam({status:'completed'}),null);
+ assert.equal(winningTeam({status:'void',score:[3,8]}),null);
+ assert.equal(resultLabel({status:'pending',score:[8,15]}),'Saved');
+});
+
+test('name changes keep player identity, all assignments, results and privileges intact',async()=>{
+ const d=await setup(9,{mode:'jumble',recordScores:true,leaderboardVisibility:'full'});
+ try{
+  const invite=await d.call(d.host,d.path+'/claim-link',{revision:d.view.revision});
+  const cohost=await d.device();
+  await d.call(cohost,d.path+'/claim',{organiserId:invite.organiserId,secret:invite.claim,name:'Sam'});
+  await d.act({type:'round'});
+  for(const m of d.view.rounds[0].matches)await d.act({type:'override',matchId:m.id,matchVersion:m.version,score:[10,11],note:'Live entry'});
+  const before=d.view,id=before.rounds[0].matches[0].teams[1][0];
+  const p=before.players.find((p:any)=>p.id===id);
+  const change={type:'renamePlayer',playerId:id,previousName:p.name,name:'  New    Name '};
+  assert.equal((await d.act({...change,isHost:true},d.guest)).status,403);
+  assert.equal((await d.act({...change,name:'  '})).status,400);
+  assert.equal((await d.act({...change,name:before.players.find((x:any)=>x.id!==id).name.toUpperCase()})).status,400);
+  assert.equal((await d.act(change,cohost)).status,200);
+  assert.deepEqual(d.view.players.find((x:any)=>x.id===id),{...p,name:'New Name'});
+  assert.deepEqual(d.view.rounds,before.rounds);
+  assert.deepEqual(d.view.upcomingRounds,before.upcomingRounds);
+  assert.deepEqual(d.view.organisers,before.organisers);
+  assert.equal((await d.act(change)).status,409);
+  const title='Sunday social at the sports centre · 14 December';
+  assert.equal((await d.act({type:'settings',title,courts:2,scoring:'11'})).status,200);
+  assert.equal((await d.read(d.guest)).title,title);
+  assert.deepEqual(d.view.upcomingRounds,before.upcomingRounds);
+  await d.act({type:'end'});
+  assert.equal((await d.act({type:'renameSession',title:'Wrong'},d.guest)).status,403);
+  assert.equal((await d.act({type:'renameSession',title:'Sunday open play',courts:8})).status,200);
+  assert.equal(d.view.title,'Sunday open play');
+  assert.equal(d.view.courts,2);
+  assert.equal((await d.act({type:'renamePlayer',playerId:id,name:'Corrected'})).status,200);
+  assert.equal((await d.read(d.guest)).players.find((x:any)=>x.id===id).name,'Corrected');
+ }finally{d.DB.raw.close();}
+});
+
+test('display is read-only and always returns participant standings, even with a host cookie',async()=>{
+ const d=await setup(9,{mode:'jumble',recordScores:true});
+ try{
+  const display=async(cookie=d.host)=>(await d.call(cookie,d.path+'/display')).display;
+  assert.equal((await display()).round,null);
+  assert.equal((await d.call(d.host,d.path+'/display',{type:'round'})).status,404);
+  await d.act({type:'round'});
+  for(const m of d.view.rounds[0].matches)await d.act({type:'override',matchId:m.id,matchVersion:m.version,score:[m.court,11],note:'Unshared note'});
+  await d.act({type:'round'});
+  for(const visibility of ['full','top_half','top_n','none','off']){
+   await d.act({type:'leaderboardVisibility',visibility,limit:3});
+   const v=await display();
+   assert.deepEqual(v,await display(d.guest));
+   assert.deepEqual(v.board,(await d.read(d.guest)).leaderboard);
+   assert.equal(v.round.number,2);
+   assert.equal(v.round.resting.length,1);
+   if(visibility==='top_n')assert.equal(v.board.entries.length,2);
+   if(visibility==='none'||visibility==='off')assert.equal(v.board,null);
+   assert.deepEqual(Object.keys(v.players[0]).sort(),['id','name']);
+   assert.doesNotMatch(JSON.stringify(v),/Unshared note|skill|seed|audit|cohost|isHost|submittedBy|confirmedBy|upcomingRounds/i);
+  }
+ }finally{d.DB.raw.close();}
+});
 
 test('a code immediately opens a filtered session view without joining; identities and secrets remain private',async()=>{
  const d=await setup();try{const v=await d.read(d.guest);assert.equal(v.players.length,8);assert.equal(v.isHost,false);assert.equal(v.isOwner,false);assert.equal(v.isCohost,false);assert.equal(v.myPlayerId,null);assert.deepEqual(v.claimableIds,[]);assert.equal((await d.read()).players.length,8);

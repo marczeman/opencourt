@@ -14,7 +14,7 @@ export function MobileStart({code,onCode,onJoin,onCreate,onDemo,disabled}:{code:
   <form className="mobile-join" onSubmit={e=>{e.preventDefault();onJoin();}}>
    <h2><QrCode size={21}/> Join your group</h2>
    <label htmlFor="mobile-code">Session code</label>
-   <input id="mobile-code" value={code} onChange={e=>onCode(e.target.value.toUpperCase().replace(/\s/g,''))} placeholder="ABC234" maxLength={6} minLength={6} autoCapitalize="characters" autoCorrect="off" spellCheck={false} autoComplete="off" enterKeyHint="go" required/>
+   <input id="mobile-code" value={code} onChange={e=>onCode(e.target.value)} placeholder="ABC234" maxLength={6} minLength={6} autoCapitalize="characters" autoCorrect="off" spellCheck={false} autoComplete="off" enterKeyHint="go" required/>
    <button className="button primary full" disabled={disabled}>Join session <ArrowRight size={19}/></button>
    <p>No account needed.</p>
   </form>

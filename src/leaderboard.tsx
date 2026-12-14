@@ -4,18 +4,19 @@ import type {LeaderboardVisibility,View} from './engine/types';
 import './leaderboard.css';
 
 const visibilityNames={full:'Full leaderboard',top_half:'Top half only',top_n:'Top N players',none:'Hidden from players',off:'Off for everyone'};
-export function LeaderboardVisibilityField({value,onChange,limit,onLimit,disabled=false}:{value:LeaderboardVisibility;onChange:(value:LeaderboardVisibility)=>void;limit:number;onLimit:(value:number)=>void;disabled?:boolean}){
+export function LeaderboardVisibilityField({value,onChange,limit,onLimit,disabled=false}:{value:LeaderboardVisibility;onChange:(value:LeaderboardVisibility)=>void;limit:string;onLimit:(value:string)=>void;disabled?:boolean}){
  return <div className="leaderboard-visibility-field"><label>Leaderboard shown to players<select value={value} disabled={disabled} onChange={e=>onChange(e.target.value as LeaderboardVisibility)}>
   <option value="top_half">Top half only</option><option value="top_n">Top N players</option><option value="full">Full leaderboard</option><option value="none">Host only</option><option value="off">Off for everyone</option>
- </select></label>{value==='top_n'&&<label>Number of players to show<input type="number" inputMode="numeric" min={1} max={200} required value={limit||''} disabled={disabled} onChange={e=>onLimit(Number(e.target.value))}/></label>}<p>{value==='off'?'No leaderboard is displayed.':'Hosts and co-hosts see all standings.'} Match scores and playing history stay visible.</p>{value==='top_half'&&<p>Half of ranked players, rounded up. Tied groups crossing halfway stay hidden.</p>}{value==='top_n'&&<p>Show up to this many ranked players. Tied groups crossing the limit stay hidden, so fewer players may appear.</p>}</div>;
+ </select></label>{value==='top_n'&&<label>Number of players to show<input type="number" inputMode="numeric" min={1} max={200} required value={limit} disabled={disabled} onChange={e=>onLimit(e.target.value)}/></label>}<p>{value==='off'?'No leaderboard is displayed.':'Hosts and co-hosts see all standings.'} Match scores and playing history stay visible.</p>{value==='top_half'&&<p>Half of ranked players, rounded up. Tied groups crossing halfway stay hidden.</p>}{value==='top_n'&&<p>Show up to this many ranked players. Tied groups crossing the limit stay hidden, so fewer players may appear.</p>}</div>;
 }
 
 export function LeaderboardControls({view,busy,onChange}:{view:View;busy:boolean;onChange:(value:LeaderboardVisibility,limit?:number)=>void}){
- const savedLimit=view.leaderboardLimit??8,[limit,setLimit]=useState(savedLimit);
- useEffect(()=>setLimit(savedLimit),[savedLimit]);
+ const savedLimit=view.leaderboardLimit??8,[draft,setDraft]=useState<string|null>(null);
+ const limit=Number(draft??savedLimit);
+ useEffect(()=>{if(draft!==null&&Number(draft)===savedLimit)setDraft(null);},[savedLimit]);
  const valid=Number.isInteger(limit)&&limit>=1&&limit<=200;
  if(!view.isHost||view.recordScores===false)return null;
- return <details className="leaderboard-controls"><summary><Eye size={17}/><span>Players: {view.leaderboardVisibility==='top_n'?`Top ${savedLimit} players`:visibilityNames[view.leaderboardVisibility??'none']}</span><ChevronDown size={16}/></summary><LeaderboardVisibilityField value={view.leaderboardVisibility??'none'} onChange={value=>onChange(value,valid?limit:savedLimit)} limit={limit} onLimit={setLimit} disabled={busy}/>{view.leaderboardVisibility==='top_n'&&<div className="leaderboard-limit-save"><button type="button" className="button outline" disabled={busy||!valid||limit===savedLimit} onClick={()=>onChange('top_n',limit)}>Apply limit</button>{!valid&&<p role="alert">Enter a whole number from 1 to 200.</p>}</div>}<p className="leaderboard-control-note">Saved changes apply to everyone, including after the session ends.</p></details>;
+ return <details className="leaderboard-controls"><summary><Eye size={17}/><span>Players: {view.leaderboardVisibility==='top_n'?`Top ${savedLimit} players`:visibilityNames[view.leaderboardVisibility??'none']}</span><ChevronDown size={16}/></summary><LeaderboardVisibilityField value={view.leaderboardVisibility??'none'} onChange={value=>onChange(value,valid?limit:savedLimit)} limit={draft??String(savedLimit)} onLimit={setDraft} disabled={busy}/>{view.leaderboardVisibility==='top_n'&&<div className="leaderboard-limit-save"><button type="button" className="button outline" disabled={busy||!valid||limit===savedLimit} onClick={()=>onChange('top_n',limit)}>Apply limit</button>{!valid&&<p role="alert">Enter a whole number from 1 to 200.</p>}</div>}<p className="leaderboard-control-note">Saved changes apply to everyone, including after the session ends.</p></details>;
 }
 
 const signed=(value:number)=>`${value>0?'+':''}${value.toFixed(2)}`;

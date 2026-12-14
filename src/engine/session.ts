@@ -5,6 +5,12 @@ import {refreshPlan} from './plan';
 export class AppError extends Error {constructor(message:string,public status=400){super(message);}}
 function assert(condition:unknown,message:string,status=400):asserts condition{if(!condition)throw new AppError(message,status);}
 export function cleanName(value:unknown){assert(typeof value==='string','Please enter a display name.');const name=value.trim().replace(/\s+/g,' ');assert(name.length>=1&&name.length<=32,'Names must be between 1 and 32 characters.');return name;}
+export function cleanTitle(value:unknown){
+ assert(typeof value==='string','Please enter a session name.');
+ const title=value.trim().replace(/\s+/g,' ');
+ assert(title.length>=1&&title.length<=80,'Session names must be between 1 and 80 characters.');
+ return title;
+}
 export function skillValue(value:unknown){const skill=Number(value);assert(Number.isFinite(skill)&&skill>=1&&skill<=6,'Choose a skill estimate between 1.0 and 6.0.');return skill;}
 export function makePlayer(name:unknown,skill:unknown,round:number,now:number,owner?:string):Player{return{id:crypto.randomUUID(),name:cleanName(name),owner,initialSkill:skillValue(skill),skill:skillValue(skill),status:'ready',joinedRound:round,played:0,rested:0,eligible:0,credit:0,consecutiveRests:0,lastPlayed:round-1,waitingSince:now};}
 export function settings(a:Action){const courts=Number(a.courts);assert(Number.isInteger(courts)&&courts>=1&&courts<=8,'Choose between 1 and 8 courts.');assert(['11','15','21','timed'].includes(String(a.scoring)),'Choose a scoring format.');return{courts,scoring:a.scoring as Scoring};}
@@ -56,13 +62,31 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
   hostOnly();const name=cleanName(a.name);if(s.host===actor)s.hostName=name;else s.cohosts!.find(c=>c.actor===actor)!.name=name;audit('organiserName',`${s.host===actor?'Host':'Co-host'} display name updated to ${name}`);
  }else if(a.type==='addPlayer'){
   hostOnly();active();assert(s.players.length<200,'This session has reached its 200-player limit.');const p=makePlayer(a.name,a.skill,s.rounds.length+1,now);assert(!s.players.some(x=>x.name.toLowerCase()===p.name.toLowerCase()),'That name is already on the roster.');s.players.push(p);
+ }else if(a.type==='renamePlayer'){
+  hostOnly();
+  const p=s.players.find(x=>x.id===a.playerId);
+  assert(p,'Player not found.',404);
+  assert(a.previousName===undefined||a.previousName===p.name,'Another host changed this name. Reopen the player to review it.',409);
+  const name=cleanName(a.name);
+  assert(!s.players.some(x=>x.id!==p.id&&x.name.toLowerCase()===name.toLowerCase()),'That name is already on the roster.');
+  p.name=name;
+  audit('renamePlayer','Player name updated to '+name);
  }else if(a.type==='availability'){
   hostOnly();active();const p=s.players.find(x=>x.id===a.playerId);assert(p,'Player not found.',404);assert(['ready','break','left'].includes(String(a.status)),'Invalid availability.');
   if(p.status!=='ready'&&a.status==='ready'){p.waitingSince=now;p.consecutiveRests=0;}p.status=a.status as Player['status'];audit('availability',`${p.name}: ${p.status}`);
  }else if(a.type==='leaderboardVisibility'){
   hostOnly();const visibility=leaderboardVisibility(a.visibility),limit=leaderboardLimit(a.limit??s.leaderboardLimit??8);assert(s.recordScores!==false||visibility==='off','Turn on score recording before enabling the leaderboard.');s.leaderboardVisibility=visibility;s.leaderboardLimit=limit;audit('leaderboardVisibility','Leaderboard visibility updated');
+ }else if(a.type==='renameSession'){
+  hostOnly();s.title=cleanTitle(a.title);audit('renameSession','Session name updated');
  }else if(a.type==='settings'){
-  hostOnly();active();Object.assign(s,settings(a),playOptions(a,s));if(s.recordScores===false)s.leaderboardVisibility='off';s.title=cleanName(a.title);audit('settings','Session settings updated for the next round');
+  hostOnly();active();
+  const opts={...settings(a),...playOptions(a,s)};
+  const changed=s.courts!==opts.courts||s.scoring!==opts.scoring||s.mode!==opts.mode||s.recordScores!==opts.recordScores||s.totalRounds!==opts.totalRounds;
+  Object.assign(s,opts);
+  if(s.recordScores===false)s.leaderboardVisibility='off';
+  s.title=cleanTitle(a.title);
+  if(changed)refreshPlan(s,now);
+  audit('settings','Session settings updated');
  }else if(a.type==='round'){
   hostOnly();active();assert(s.rounds.length<300,'This session has reached its 300-round limit. Please start a new session.');finishRound();
   if(s.mode==='jumble'){
@@ -84,6 +108,6 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
  }else if(a.type==='end'){
   hostOnly();active();finishRound();s.status='ended';s.upcomingRounds=[];audit('ended','Session ended');
  }else throw new AppError('Unknown action.');
- if(['join','addPlayer','availability','settings'].includes(a.type))refreshPlan(s,now);
+ if(['join','addPlayer','availability'].includes(a.type))refreshPlan(s,now);
  return s;
 }

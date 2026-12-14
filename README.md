@@ -14,6 +14,14 @@ A standalone, mobile-first pickleball doubles open-play app. No club branding, s
 - Session summaries, history, CSV export, modest internal skill adjustments, and a local sample session.
 - Auto Skill Match with required scoring, Jumble Doubles with optional scoring, and leaderboards with full, top-half, top-N, host-only or completely-off settings.
 
+## Courtside display and corrections
+
+Open **Display** from a session or use **Invite → Copy display link** to open it on a separate tablet. The read-only page at `/?display=CODE` refreshes every three seconds and shows the public leaderboard alongside the courts. Use a non-host browser on an unattended device. Full screen hides browser controls but does not lock the device.
+
+The server filters standings for the display even when the browser has host access. Hidden or disabled standings leave the whole screen for court assignments. Long tables rotate automatically every ten seconds. In the Results tab, each pair has its own score line. A tick marks the higher score, with saved scores distinguished from final results.
+
+Hosts and co-hosts can use the pencil next to a player in **Players** or update the session name in **Session settings**, even after play ends. Renaming preserves player IDs, court assignments, game history and access rights. Session titles allow 80 characters and player names allow 32.
+
 ## Shared access and co-hosts
 
 The general session link opens immediately without a name or registration. Everyone can inspect current and previous rounds, view future Jumble rounds, and enter or correct any current game score. Only hosts/co-hosts manage the roster, settings and round advancement. Clicking **Validate & next** validates saved scores and locks that round against viewer changes. Ending also validates the final round.
