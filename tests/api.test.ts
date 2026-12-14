@@ -13,6 +13,32 @@ async function setup(n=8,options:any={}){const d=await context(),host=await d.de
  const act=async(body:any,cookie=host)=>{const r=await d.call(cookie,path+'/action',{...body,revision:(await read(cookie)).revision});if(r.status===200)view=r.session;return r;};
  return{...d,host,guest,created,path,read,act,get view(){return view;}};}
 
+test('adaptive Jumble on the API reveals only started courts and keeps host estimates private',async()=>{
+ const d=await setup(15,{mode:'balanced',courts:3,scoring:'15'});
+ try{
+  assert.equal(d.view.totalRounds,12);
+  assert.equal(d.view.recordScores,true);
+  assert.deepEqual(d.view.upcomingRounds,[]);
+  await d.act({type:'round'});
+  for(const m of d.view.rounds[0].matches)assert.equal((await d.act({type:'submit',matchVersion:1,matchId:m.id,score:[15,11]},d.guest)).status,200);
+  assert.equal((await d.act({type:'round'})).status,200);
+  assert.equal(d.view.balance.predictions.length,2);
+  assert.ok(d.view.analysis.some((a:any)=>a.strength!==0));
+  const guest=await d.read(d.guest);
+  assert.equal(guest.rounds.length,2);
+  assert.deepEqual(guest.upcomingRounds,[]);
+  assert.equal(guest.players[0].skill,undefined);
+  assert.equal(guest.analysis,undefined);
+  assert.equal(guest.balance,undefined);
+  assert.equal(guest.preview,undefined);
+  assert.equal(d.view.preview.length,3);
+  const display=(await d.call(d.host,d.path+'/display')).display;
+  assert.equal(display.total,12);
+  assert.equal(display.round.number,2);
+  assert.equal(display.analysis,undefined);
+ }finally{d.DB.raw.close();}
+});
+
 test('score emphasis follows the winning pair in entry order and leaves unscored matches and draws neutral',()=>{
  assert.equal(winningTeam({score:[13,15],status:'confirmed'}),1);
  assert.equal(winningTeam({score:[15,14],status:'confirmed'}),0);

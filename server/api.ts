@@ -34,7 +34,7 @@ export async function api(request:Request,env:{DB:Database}):Promise<Response>{
    if((count?.n||0)>=20)throw new AppError('You can create up to 20 sessions a day.',429);
    if(body.roster&&!Array.isArray(body.roster))throw new AppError('Invalid roster.');
    const roster=body.roster||[];if(roster.length>199)throw new AppError('Use up to 200 players.');
-   const players=roster.map((p:any)=>makePlayer(p.name,p.skill,1,now));
+   const players=roster.map((p:any)=>({...makePlayer(p.name,p.skill??3,1,now),unseeded:p.skill==null||p.unseeded===true}));
    const hostName=cleanName(body.hostName);
    if(new Set(players.map((p:any)=>p.name.toLowerCase())).size!==players.length)throw new AppError('Use a different display name for each player.');
    const seed=String(body.seed||token().slice(0,12)).slice(0,80);

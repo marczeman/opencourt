@@ -14,6 +14,14 @@ A standalone, mobile-first pickleball doubles open-play app. No club branding, s
 - Session summaries, history, CSV export, modest internal skill adjustments, and a local sample session.
 - Auto Skill Match with required scoring, Jumble Doubles with optional scoring, and leaderboards with full, top-half, top-N, host-only or completely-off settings.
 
+## Balanced Jumble
+
+Choose Jumble doubles and then Balanced Jumble. Enter optional numeric seeds as `Name, 3.5` (1–6). Missing estimates use the mean. Set the maximum planned round count, normally 12 for two hours. Adjust this in Settings or end early. Only Classic Jumble has a fixed plan and PDF export. The host-only report is in Results.
+
+The server fixes playing time first using the regular credit rotation. It fits confirmed score margins to a ridge model centred on initial estimates. Seed units correspond to four margin points. This is a heuristic, not a calibrated rating. The host rating scale is centred on 3.0. A deterministic annealer swaps players inside future rounds, comparing predicted chances to random assignments, average partner and opponent strength, repeats and lopsided games. It weighs the last three possible stopping points 25/50/25. It never changes a published assignment or uses actual standings. Only the host report shows the private draft for the next round. Advancing validates scores and recomputes the plan.
+
+The engine in `src/engine/balanced.ts` uses exact random expectations through 24 players and deterministic sampling above that. Its iteration budget scales down for big schedules. Run `pnpm exec tsx scripts/simulate-balanced.ts 6 3000` for six seeds per scenario and 3,000 iterations, optionally followed by `--json`. Compare adaptive with the original weights, static optimisation, random and greedy grouping. The simulation uses synthetic rally scores, with checkpoints after rounds 9–11. Gap metrics use latent strength and the heuristic logistic model, not observed wins. Rankings are always computed by the app's leaderboard. The default settings increase regularisation and repeat penalties after testing. Real session data may give different results.
+
 ## Courtside display and corrections
 
 Open **Display** from a session or use **Invite → Copy display link** to open it on a separate tablet. The read-only page at `/?display=CODE` refreshes every three seconds and shows the public leaderboard alongside the courts. Use a non-host browser on an unattended device. Full screen hides browser controls but does not lock the device.

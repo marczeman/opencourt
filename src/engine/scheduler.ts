@@ -10,6 +10,15 @@ export function schedule(players:Player[],courts:number,history:Round[],seed:str
  const tie=new Map(ready.map(p=>[p.id,rng()]));
  const ordered=[...ready].sort((a,b)=>Math.round((b.credit-a.credit)*1e9)||b.consecutiveRests-a.consecutiveRests||a.lastPlayed-b.lastPlayed||a.waitingSince-b.waitingSince||tie.get(a.id)!-tie.get(b.id)!);
  const selected=ordered.slice(0,capacity);
+ if(mode==='balanced'){
+  const matches:Match[]=[];
+  for(let i=0;i<capacity;i+=4){
+   const q=selected.slice(i,i+4).map(p=>p.id);
+   matches.push({id:'r'+number+'c'+(i/4+1),court:i/4+1,teams:[q.slice(0,2),q.slice(2)],version:1,status:'scheduled'});
+  }
+  const round={number,startedAt:now,matches,resting:ordered.slice(capacity).map(p=>p.id),eligible:ready.map(p=>p.id)};
+  allocateRound(players,round,now);return round;
+ }
  const partners=new Map<string,number>(),opponents=new Map<string,number>();
  for(const r of history)for(const m of r.matches){for(const t of m.teams){const key=pair(t[0],t[1]);partners.set(key,(partners.get(key)||0)+1);}for(const a of m.teams[0])for(const b of m.teams[1]){const key=pair(a,b);opponents.set(key,(opponents.get(key)||0)+1);}}
  // In one skill dimension, adjacent sorted groups minimise total within-group squared spread.

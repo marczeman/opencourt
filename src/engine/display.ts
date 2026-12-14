@@ -8,7 +8,7 @@ export function displayView(s:Session){
   code:s.code,title:s.title,status:s.status,
   players:s.players.map(({id,name})=>({id,name})),
   ready:s.players.filter(p=>p.status==='ready').length,
-  total:s.mode==='jumble'?s.totalRounds:undefined,
+  total:s.mode==='jumble'||s.mode==='balanced'?s.totalRounds:undefined,
   round:round?{
    number:round.number,resting:round.resting,recordScores:round.recordScores!==false,
    matches:round.matches.map(({court,teams,status,score})=>({court,teams,status,score}))

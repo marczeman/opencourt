@@ -1,6 +1,7 @@
 import type {Action,Player,Session,View,Scoring,LeaderboardVisibility,PlayMode} from './types';
 import {schedule,recalculateSkills,allocateRound} from './scheduler';
 import {leaderboardView} from './leaderboard';
+import {analyse,prepareBalanced} from './balanced';
 import {refreshPlan} from './plan';
 export class AppError extends Error {constructor(message:string,public status=400){super(message);}}
 function assert(condition:unknown,message:string,status=400):asserts condition{if(!condition)throw new AppError(message,status);}
@@ -19,7 +20,7 @@ export function leaderboardLimit(value:unknown):number{assert(typeof value==='nu
 export const isManager=(s:Session,actor:string)=>s.host===actor||!!s.cohosts?.some(c=>c.actor===actor);
 // Keep saved sessions compatible; previously started unscored rounds retain their policy.
 export function normaliseSession(original:Session):Session{
- const s=structuredClone(original);if(s.mode!=='jumble'){s.mode='auto_skill';s.recordScores=true;}
+ const s=structuredClone(original);if(s.mode!=='jumble'&&s.mode!=='balanced'){s.mode='auto_skill';s.recordScores=true;}
  s.hostName??=s.players.find(p=>p.owner===s.host)?.name??'';
  if(!s.cohosts){
   s.cohosts=[];
@@ -33,17 +34,19 @@ export function normaliseSession(original:Session):Session{
  return s;
 }
 export function playOptions(a:Action,current?:Session):{mode:PlayMode;recordScores:boolean;totalRounds:number}{
- const requested=a.mode??current?.mode??'auto_skill',mode=requested==='gauntlet'?'auto_skill':requested;assert(mode==='auto_skill'||mode==='jumble','Choose a play mode.');
- const recordScores=a.recordScores??(mode==='auto_skill'?true:current?.recordScores??false);assert(typeof recordScores==='boolean','Choose whether to record scores.');assert(mode!=='auto_skill'||recordScores,'Auto Skill Match requires score recording.');
- const totalRounds=Number(a.totalRounds??current?.totalRounds??8);assert(Number.isInteger(totalRounds)&&totalRounds>=1&&totalRounds<=50,'Choose between 1 and 50 scheduled rounds.');
- if(current?.rounds.length){assert(mode===(current.mode==='jumble'?'jumble':'auto_skill'),'Choose the mode before starting the first round.');if(mode==='jumble')assert(totalRounds>=current.rounds.length,'The schedule cannot remove rounds already started.');}
+ const requested=a.mode??current?.mode??'auto_skill',mode=requested==='gauntlet'?'auto_skill':requested;assert(mode==='auto_skill'||mode==='jumble'||mode==='balanced','Choose a play mode.');
+ const recordScores=a.recordScores??(mode!=='jumble'?true:current?.recordScores??false);assert(typeof recordScores==='boolean','Choose whether to record scores.');assert(mode!=='balanced'||recordScores,'Balanced Jumble requires score recording.');assert(mode!=='auto_skill'||recordScores,'Auto Skill Match requires score recording.');
+ const totalRounds=Number(a.totalRounds??current?.totalRounds??(mode==='balanced'?12:8));assert(Number.isInteger(totalRounds)&&totalRounds>=1&&totalRounds<=50,'Choose between 1 and 50 scheduled rounds.');
+ if(current?.rounds.length){assert(mode===(current.mode??'auto_skill'),'Choose the mode before starting the first round.');if(mode!=='auto_skill')assert(totalRounds>=current.rounds.length,'The schedule cannot remove rounds already started.');}
  return{mode,recordScores,totalRounds};
 }
 export function validateScore(value:unknown,format:Scoring):[number,number]{assert(Array.isArray(value)&&value.length===2,'Enter both scores.');const [a,b]=value;assert(Number.isInteger(a)&&Number.isInteger(b)&&a>=0&&b>=0&&a<=99&&b<=99,'Scores must be whole numbers from 0 to 99.');if(format!=='timed'){const target=Number(format),hi=Math.max(a,b),lo=Math.min(a,b);assert(hi>=target&&hi>lo,`Play to ${target}. Please enter a completed score with a winning team.`);}return[a,b];}
 export function publicView(original:Session,actor:string,revision:number):View {
  const s=normaliseSession(original),manager=isManager(s,actor),isOwner=s.host===actor;
- const{host,recoveryHash,players,cohosts,...rest}=s;
- return{...rest,organisers:[{id:'host',name:s.hostName??'',role:'host'},...cohosts!.filter(c=>c.actor&&c.actor!==host).map(c=>({id:c.id,name:c.name??'',role:'cohost' as const}))],pendingCohostInvites:isOwner?cohosts!.filter(c=>!c.actor&&c.inviteHash).map(c=>({id:c.id})):[],myOrganiserId:isOwner?'host':cohosts!.find(c=>c.actor===actor)?.id??null,leaderboardVisibility:s.leaderboardVisibility??'none',leaderboardLimit:s.leaderboardLimit??8,leaderboard:leaderboardView(s,manager),players:players.map(({owner,claimHash,claimRole,cohost,skill,initialSkill,...p})=>manager?{...p,skill,initialSkill}:p),rounds:s.rounds.map(r=>({...r,matches:r.matches.map(({submittedBy,confirmedBy,...m})=>m)})),revision,isHost:manager,isOwner,isCohost:manager&&!isOwner,myPlayerId:players.find(p=>p.owner===actor)?.id||null,claimableIds:[]};
+ const{host,recoveryHash,players,cohosts,balance,...rest}=s;
+ const analysis=manager&&s.mode==='balanced'?analyse(s):undefined;
+ if(s.mode==='balanced')rest.upcomingRounds=[];
+ return{...rest,...(analysis?{analysis,preview:s.upcomingRounds?.[0]?.matches.map((m,i)=>({court:m.court,teams:m.teams,chance:balance!.predictions[s.rounds.length][i]})),balance:balance&&{...balance,predictions:balance.predictions.slice(0,s.rounds.length)}}:{}),organisers:[{id:'host',name:s.hostName??'',role:'host'},...cohosts!.filter(c=>c.actor&&c.actor!==host).map(c=>({id:c.id,name:c.name??'',role:'cohost' as const}))],pendingCohostInvites:isOwner?cohosts!.filter(c=>!c.actor&&c.inviteHash).map(c=>({id:c.id})):[],myOrganiserId:isOwner?'host':cohosts!.find(c=>c.actor===actor)?.id??null,leaderboardVisibility:s.leaderboardVisibility??'none',leaderboardLimit:s.leaderboardLimit??8,leaderboard:leaderboardView(s,manager),players:players.map(({owner,claimHash,claimRole,cohost,unseeded,skill,initialSkill,...p},i)=>manager?{...p,skill:analysis?3+analysis[i].strength/4:skill,initialSkill:analysis?3+analysis[i].prior/4:initialSkill}:p),rounds:s.rounds.map(r=>({...r,matches:r.matches.map(({submittedBy,confirmedBy,...m})=>m)})),revision,isHost:manager,isOwner,isCohost:manager&&!isOwner,myPlayerId:players.find(p=>p.owner===actor)?.id||null,claimableIds:[]};
 }
 export function applyAction(original:Session,actor:string,a:Action,now=Date.now()):Session {
  const s=normaliseSession(original),host=isManager(s,actor);
@@ -53,7 +56,7 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
  const finishRound=()=>{const round=s.rounds.at(-1);if(!round)return;
   if(round.recordScores===false){for(const m of round.matches)if(m.status==='playing'){m.status='completed';m.version++;}}
   else{assert(round.matches.every(m=>m.status==='void'||(m.score&&['pending','confirmed'].includes(m.status))),'Save a score for every match, or have a host void an unfinished game.',409);for(const m of round.matches)if(m.status==='pending'){m.status='confirmed';m.confirmedBy=actor;m.version++;}audit('validated',`Round ${round.number} results validated`);}
-  recalculateSkills(s.players,s.rounds);
+  if(s.mode!=='balanced')recalculateSkills(s.players,s.rounds);
  };
  if(a.type==='join'){throw new AppError('Open the session link to view and enter scores. Ask a host to add you to the playing roster.',403);
  }else if(a.type==='revokeCohost'){
@@ -61,7 +64,7 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
  }else if(a.type==='organiserName'){
   hostOnly();const name=cleanName(a.name);if(s.host===actor)s.hostName=name;else s.cohosts!.find(c=>c.actor===actor)!.name=name;audit('organiserName',`${s.host===actor?'Host':'Co-host'} display name updated to ${name}`);
  }else if(a.type==='addPlayer'){
-  hostOnly();active();assert(s.players.length<200,'This session has reached its 200-player limit.');const p=makePlayer(a.name,a.skill,s.rounds.length+1,now);assert(!s.players.some(x=>x.name.toLowerCase()===p.name.toLowerCase()),'That name is already on the roster.');s.players.push(p);
+  hostOnly();active();assert(s.players.length<200,'This session has reached its 200-player limit.');const p=makePlayer(a.name,a.skill,s.rounds.length+1,now);assert(!s.players.some(x=>x.name.toLowerCase()===p.name.toLowerCase()),'That name is already on the roster.');p.unseeded=a.unseeded===true;s.players.push(p);
  }else if(a.type==='renamePlayer'){
   hostOnly();
   const p=s.players.find(x=>x.id===a.playerId);
@@ -89,7 +92,8 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
   audit('settings','Session settings updated');
  }else if(a.type==='round'){
   hostOnly();active();assert(s.rounds.length<300,'This session has reached its 300-round limit. Please start a new session.');finishRound();
-  if(s.mode==='jumble'){
+  if(s.mode==='balanced'||s.mode==='jumble'){
+   if(s.mode==='balanced'&&(s.rounds.length||!s.upcomingRounds?.length))prepareBalanced(s,now);
    assert(s.upcomingRounds?.length,'No future round is ready. Add four ready players or extend the schedule in Settings.');
    const next=s.upcomingRounds.shift()!;next.startedAt=now;next.matches.forEach(m=>{m.status='playing';});allocateRound(s.players,next,now);s.rounds.push(next);
   }else s.rounds.push({...schedule(s.players,s.courts,s.rounds,s.seed,now),scoring:s.scoring,recordScores:s.recordScores!==false});
@@ -104,7 +108,7 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
    hostOnly();const note=String(a.note||'').trim();assert(note.length>=3&&note.length<=200,'Add a short reason for the host correction.');m.note=note;
    if(a.type==='override'){m.score=validateScore(a.score,r.scoring||s.scoring);m.status='confirmed';m.confirmedBy=actor;}else{m.status='void';m.score=undefined;}
   }
-  m.version++;audit(a.type,`Round ${r.number}, court ${m.court}${m.score?`: ${m.score.join('–')}`:''}${m.note?` · ${m.note}`:''}`);recalculateSkills(s.players,s.rounds);
+  m.version++;audit(a.type,`Round ${r.number}, court ${m.court}${m.score?`: ${m.score.join('–')}`:''}${m.note?` · ${m.note}`:''}`);if(s.mode!=='balanced')recalculateSkills(s.players,s.rounds);
  }else if(a.type==='end'){
   hostOnly();active();finishRound();s.status='ended';s.upcomingRounds=[];audit('ended','Session ended');
  }else throw new AppError('Unknown action.');
