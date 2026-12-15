@@ -3,8 +3,17 @@ import {Trophy,ChevronDown,Eye} from 'lucide-react';
 import type {LeaderboardVisibility,View,LeaderboardFields,VisibleEntry} from './engine/types';
 import './leaderboard.css';
 
-export function recordText(row:VisibleEntry){
+function recordText(row:VisibleEntry){
  return row.wins===undefined?'':row.wins+'W · '+row.losses+'L'+(row.draws?' · '+row.draws+'D':'');
+}
+
+export function LeaderDetails({row,estimate,showGames=false}:{row:VisibleEntry;estimate?:number;showGames?:boolean}){
+ const record=recordText(row);
+ const games=showGames&&(!record||estimate===undefined)?row.games+' played':'';
+ return <span className="leader-details">
+  {(games||record)&&<span>{[games,record].filter(Boolean).join(' · ')}</span>}
+  {estimate!==undefined&&<span>Estimated strength&nbsp;<b>{estimate.toFixed(2)}</b></span>}
+ </span>;
 }
 
 const visibilityNames={full:'Full leaderboard',top_half:'Top half only',top_n:'Top N players',none:'Hidden from players',off:'Off for everyone'};
@@ -42,7 +51,7 @@ export function Leaderboard({view,busy,onVisibility}:{view:View;busy:boolean;onV
   {board.entries.length>0?<><div className="leaderboard-labels" aria-hidden="true"><span>Player</span><span>Win %</span><span>Avg ±</span></div><ol className="leaderboard-list">{board.entries.map(row=>{
    const player=view.players.find(p=>p.id===row.playerId),estimate=view.isHost&&(view.mode==='balanced'||view.leaderboardFields?.strength)?player?.skill:row.estimate,tied=board.entries.filter(p=>p.rank===row.rank).length>1;
    return <li key={row.playerId} className={row.playerId===view.myPlayerId?'leaderboard-mine':''}><details><summary aria-label={`${tied?'Joint ':''}Rank ${row.rank}, ${player?.name}, ${recordText(row)} ${estimate===undefined?'':'estimated strength '+estimate.toFixed(2)}, ${row.winPercentage.toFixed(1)} percent wins, average point difference ${signed(row.averagePointDifference)}`}>
-    <span className="leaderboard-rank">{tied?'=':''}{row.rank}</span><span className="leaderboard-player"><strong>{player?.name}{row.playerId===view.myPlayerId&&<small> you</small>}</strong><span><span>{[row.wins===undefined||estimate===undefined?row.games+' played':'',recordText(row),estimate===undefined?'':'Est. '+estimate.toFixed(2)].filter(Boolean).join(' · ')}</span> <ChevronDown size={12}/></span></span><strong className="leaderboard-number">{row.winPercentage.toFixed(1)}<small>%</small></strong><span className="leaderboard-number">{signed(row.averagePointDifference)}</span>
+    <span className="leaderboard-rank">{tied?'=':''}{row.rank}</span><span className="leaderboard-player"><strong>{player?.name}{row.playerId===view.myPlayerId&&<small> you</small>}</strong><span><LeaderDetails row={row} estimate={estimate} showGames/> <ChevronDown size={12}/></span></span><strong className="leaderboard-number">{row.winPercentage.toFixed(1)}<small>%</small></strong><span className="leaderboard-number">{signed(row.averagePointDifference)}</span>
    </summary><div className="leaderboard-row-detail"><span>{row.games} confirmed {row.games===1?'game':'games'}</span><span>{row.pointsFor} points for · {row.pointsAgainst} against</span><span>Point difference: {row.pointsFor-row.pointsAgainst>0?'+':''}{row.pointsFor-row.pointsAgainst}</span></div></details></li>;
   })}</ol></>:<div className="leaderboard-empty"><Trophy size={28}/><p>{board.hasResults?'Standings are still taking shape. Leaders will appear as more results are confirmed.':'The leaderboard starts with the first confirmed results.'}</p></div>}
   {board.cutoffTied&&<p className="leaderboard-footnote">A tied group crosses the display limit. That whole group is hidden, so fewer players are shown until the tie is resolved.</p>}
