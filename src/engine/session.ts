@@ -28,9 +28,28 @@ export function leaderboardFields(value:unknown,visibility:LeaderboardVisibility
 }
 export function leaderboardLimit(value:unknown):number{assert(typeof value==='number'&&Number.isInteger(value)&&value>=1&&value<=200,'Choose a whole number of players from 1 to 200.');return value;}
 export const isManager=(s:Session,actor:string)=>s.host===actor||!!s.cohosts?.some(c=>c.actor===actor);
+// Preserve only estimates supplied before switching from win percentage.
+// Replaying results never rewrites the courts, partners or scores in earlier rounds.
+function syncStartingSkills(s:Session){
+ const equal=s.mode==='auto_skill'&&s.ranking==='strength';
+ let changed=false;
+ for(const p of s.players){
+  if(equal&&p.initialSkill!==3){
+   p.savedStartingSkill=p.initialSkill;
+   p.initialSkill=3;
+   changed=true;
+  }else if(!equal&&p.savedStartingSkill!==undefined){
+   p.initialSkill=p.savedStartingSkill;
+   delete p.savedStartingSkill;
+   changed=true;
+  }
+ }
+ if(changed)recalculateSkills(s.players,s.rounds);
+}
 // Keep saved sessions compatible; previously started unscored rounds retain their policy.
 export function normaliseSession(original:Session):Session{
  const s=structuredClone(original);if(s.mode!=='jumble'&&s.mode!=='balanced'){s.mode='auto_skill';s.recordScores=true;}
+ syncStartingSkills(s);
  s.hostName??=s.players.find(p=>p.owner===s.host)?.name??'';
  if(!s.cohosts){
   s.cohosts=[];
@@ -56,7 +75,7 @@ export function publicView(original:Session,actor:string,revision:number):View {
  const{host,recoveryHash,players,cohosts,balance,...rest}=s;
  const analysis=manager&&s.mode==='balanced'?analyse(s):undefined;
  if(s.mode==='balanced')rest.upcomingRounds=[];
- return{...rest,...(analysis?{analysis,preview:s.upcomingRounds?.[0]?.matches.map((m,i)=>({court:m.court,teams:m.teams,chance:balance!.predictions[s.rounds.length][i]})),balance:balance&&{...balance,predictions:balance.predictions.slice(0,s.rounds.length)}}:{}),organisers:[{id:'host',name:s.hostName??'',role:'host'},...cohosts!.filter(c=>c.actor&&c.actor!==host).map(c=>({id:c.id,name:c.name??'',role:'cohost' as const}))],pendingCohostInvites:isOwner?cohosts!.filter(c=>!c.actor&&c.inviteHash).map(c=>({id:c.id})):[],myOrganiserId:isOwner?'host':cohosts!.find(c=>c.actor===actor)?.id??null,leaderboardVisibility:s.leaderboardVisibility??'none',leaderboardLimit:s.leaderboardLimit??8,leaderboard:leaderboardView(s,manager),players:players.map(({owner,claimHash,claimRole,cohost,unseeded,skill,initialSkill,...p},i)=>manager?{...p,skill:analysis?3+analysis[i].strength/4:skill,initialSkill:analysis?3+analysis[i].prior/4:initialSkill}:p),rounds:s.rounds.map(r=>({...r,matches:r.matches.map(({submittedBy,confirmedBy,...m})=>m)})),revision,isHost:manager,isOwner,isCohost:manager&&!isOwner,myPlayerId:players.find(p=>p.owner===actor)?.id||null,claimableIds:[]};
+ return{...rest,...(analysis?{analysis,preview:s.upcomingRounds?.[0]?.matches.map((m,i)=>({court:m.court,teams:m.teams,chance:balance!.predictions[s.rounds.length][i]})),balance:balance&&{...balance,predictions:balance.predictions.slice(0,s.rounds.length)}}:{}),organisers:[{id:'host',name:s.hostName??'',role:'host'},...cohosts!.filter(c=>c.actor&&c.actor!==host).map(c=>({id:c.id,name:c.name??'',role:'cohost' as const}))],pendingCohostInvites:isOwner?cohosts!.filter(c=>!c.actor&&c.inviteHash).map(c=>({id:c.id})):[],myOrganiserId:isOwner?'host':cohosts!.find(c=>c.actor===actor)?.id??null,leaderboardVisibility:s.leaderboardVisibility??'none',leaderboardLimit:s.leaderboardLimit??8,leaderboard:leaderboardView(s,manager),players:players.map(({owner,claimHash,claimRole,cohost,unseeded,savedStartingSkill,skill,initialSkill,...p},i)=>manager?{...p,skill:analysis?3+analysis[i].strength/4:skill,initialSkill:analysis?3+analysis[i].prior/4:initialSkill}:p),rounds:s.rounds.map(r=>({...r,matches:r.matches.map(({submittedBy,confirmedBy,...m})=>m)})),revision,isHost:manager,isOwner,isCohost:manager&&!isOwner,myPlayerId:players.find(p=>p.owner===actor)?.id||null,claimableIds:[]};
 }
 export function applyAction(original:Session,actor:string,a:Action,now=Date.now()):Session {
  const s=normaliseSession(original),host=isManager(s,actor);
@@ -74,7 +93,7 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
  }else if(a.type==='organiserName'){
   hostOnly();const name=cleanName(a.name);if(s.host===actor)s.hostName=name;else s.cohosts!.find(c=>c.actor===actor)!.name=name;audit('organiserName',`${s.host===actor?'Host':'Co-host'} display name updated to ${name}`);
  }else if(a.type==='addPlayer'){
-  hostOnly();active();assert(s.players.length<200,'This session has reached its 200-player limit.');const p=makePlayer(a.name,a.skill,s.rounds.length+1,now);assert(!s.players.some(x=>x.name.toLowerCase()===p.name.toLowerCase()),'That name is already on the roster.');p.unseeded=a.unseeded===true;s.players.push(p);
+  hostOnly();active();assert(s.players.length<200,'This session has reached its 200-player limit.');const equal=s.mode==='auto_skill'&&s.ranking==='strength';const p=makePlayer(a.name,equal?3:a.skill,s.rounds.length+1,now);assert(!s.players.some(x=>x.name.toLowerCase()===p.name.toLowerCase()),'That name is already on the roster.');p.unseeded=equal||a.unseeded===true;s.players.push(p);
  }else if(a.type==='renamePlayer'){
   hostOnly();
   const p=s.players.find(x=>x.id===a.playerId);
@@ -90,6 +109,7 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
  }else if(a.type==='leaderboardVisibility'){
   hostOnly();
   if(a.ranking!==undefined)s.ranking=rankingMethod(a.ranking,s.mode??'auto_skill');
+  syncStartingSkills(s);
   const visibility=leaderboardVisibility(a.visibility),limit=leaderboardLimit(a.limit??s.leaderboardLimit??8);assert(s.recordScores!==false||visibility==='off','Turn on score recording before enabling the leaderboard.');s.leaderboardFields=leaderboardFields(a.fields===undefined?s.leaderboardFields:a.fields,visibility);s.leaderboardVisibility=visibility;s.leaderboardLimit=limit;audit('leaderboardVisibility','Leaderboard settings updated');
  }else if(a.type==='renameSession'){
   hostOnly();s.title=cleanTitle(a.title);audit('renameSession','Session name updated');
@@ -99,6 +119,7 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
   const changed=s.courts!==opts.courts||s.scoring!==opts.scoring||s.mode!==opts.mode||s.recordScores!==opts.recordScores||s.totalRounds!==opts.totalRounds;
   Object.assign(s,opts);
   if(s.mode!=='auto_skill')delete s.ranking;
+  syncStartingSkills(s);
   if(s.recordScores===false){s.leaderboardVisibility='off';s.leaderboardFields=leaderboardFields(s.leaderboardFields,'off');}
   s.title=cleanTitle(a.title);
   if(changed)refreshPlan(s,now);

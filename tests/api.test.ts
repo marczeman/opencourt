@@ -301,3 +301,39 @@ test('Auto Skill Match ranking persists, respects public privacy and is restrict
   assert.equal((await d.read()).ranking,'win_percentage');
  }finally{d.DB.raw.close();}
 });
+
+test('strength ranking ignores roster and arrival estimates even when submitted directly',async()=>{
+ const d=await setup(4,{ranking:'strength',roster:[1,2,5,6].map((skill,i)=>({name:'Player '+i,skill}))});
+ try{
+  assert.ok(d.view.players.every((p:any)=>p.initialSkill===3&&p.skill===3));
+  await d.act({type:'round'});
+  assert.equal((await d.act({type:'addPlayer',name:'Late',skill:5.5})).status,200);
+  assert.equal(d.view.players.at(-1).initialSkill,3);
+  assert.equal(d.view.players.at(-1).skill,3);
+  await d.act({type:'leaderboardVisibility',visibility:'full',ranking:'win_percentage'});
+  assert.ok(d.view.players.every((p:any)=>p.initialSkill===3));
+ }finally{d.DB.raw.close();}
+});
+
+test('changing ranking replays results from equal starts and restores pre-existing seeds privately',async()=>{
+ const d=await setup(4,{roster:[1,2,5,6].map((skill,i)=>({name:'Player '+i,skill}))});
+ try{
+  await d.act({type:'round'});
+  const m=d.view.rounds[0].matches[0];
+  await d.act({type:'override',matchId:m.id,matchVersion:m.version,score:[11,0],note:'Entered'});
+  const before=d.view;
+  const change={type:'leaderboardVisibility',visibility:'full',ranking:'strength'};
+  assert.equal((await d.act(change)).status,200);
+  assert.deepEqual(d.view.rounds,before.rounds);
+  for(const p of d.view.players){
+   assert.equal(p.initialSkill,3);
+   assert.equal(p.skill,m.teams[0].includes(p.id)?3.12:2.88);
+  }
+  assert.ok(!(JSON.stringify(await d.read(d.guest))).includes('savedStartingSkill'));
+  await d.act({type:'leaderboardVisibility',visibility:'off'});
+  assert.deepEqual(d.view.players.map((p:any)=>p.initialSkill),[3,3,3,3]);
+  await d.act({...change,ranking:'win_percentage'});
+  assert.deepEqual(d.view.players,before.players);
+  assert.deepEqual(d.view.rounds,before.rounds);
+ }finally{d.DB.raw.close();}
+});
