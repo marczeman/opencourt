@@ -16,3 +16,22 @@
  border-radius:5px;padding:10px 12px;line-height:1.5;font-size:14px;margin:10px 0 14px;
 }
 .rating-warning strong {display:block}
+
+.display-board-toggle {
+ display:flex;gap:10px;align-items:center;padding:12px 14px;
+ border:1px solid var(--line);border-radius:10px;background:var(--white);
+ font-size:14px;line-height:1.4;margin:10px 0;cursor:pointer;
+}
+.display-board-toggle svg {flex:none}
+.display-board-toggle span {flex:1}
+.display-board-toggle small {display:block;margin-top:3px;font-size:12px;color:#576b54}
+.display-board-toggle input[type=checkbox] {
+ appearance:none;flex:none;width:46px;height:26px;min-height:26px;
+ padding:3px;border:0;border-radius:16px;background:#747d73;margin:0;cursor:pointer;
+}
+.display-board-toggle input:before {
+ content:'';display:block;width:20px;height:20px;border-radius:50%;background:white;
+}
+.display-board-toggle input:checked {background:var(--green)}
+.display-board-toggle input:checked:before {transform:translateX(20px);background:var(--lime)}
+.display-board-toggle:has(input:disabled) {opacity:.6}

@@ -28,7 +28,7 @@ Hosts and co-hosts can choose whether the participant leaderboard and court disp
 
 ## Courtside display and corrections
 
-Open **Display** from a session or use **Invite → Copy display link** to open it on a separate tablet. The read-only page at `/?display=CODE` refreshes every three seconds and shows the public leaderboard alongside the courts. Use a non-host browser on an unattended device. Full screen hides browser controls but does not lock the device.
+Open **Display** from a session or use **Invite → Copy display link** to open it on a separate tablet. Hosts and co-hosts can switch **Show leaderboard on court display** off or on in Results or Settings, including during play and after the last round. This leaves the player Results tab unchanged. The display defaults to the participant leaderboard and never shows host-only standings. The read-only page at `/?display=CODE` refreshes every three seconds and shows the public leaderboard alongside the courts. Use a non-host browser on an unattended device. Full screen hides browser controls but does not lock the device.
 
 The server filters standings for the display even when the browser has host access. Hidden or disabled standings leave the whole screen for court assignments. Long tables rotate automatically every ten seconds. In the Results tab, each pair has its own score line. A tick marks the higher score, with saved scores distinguished from final results.
 

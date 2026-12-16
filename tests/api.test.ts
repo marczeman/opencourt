@@ -337,3 +337,39 @@ test('changing ranking replays results from equal starts and restores pre-existi
   assert.deepEqual(d.view.rounds,before.rounds);
  }finally{d.DB.raw.close();}
 });
+
+test('court display can hide and reveal the board independently during play and after ending',async()=>{
+ const d=await setup(8,{leaderboardVisibility:'top_n',leaderboardLimit:2,leaderboardFields:{record:true,strength:true}});
+ const display=async()=> (await d.call(d.guest,d.path+'/display')).display;
+ const toggle=(show:boolean)=>({type:'displayLeaderboard',show});
+ try{
+  await d.act({type:'round'});
+  for(const m of d.view.rounds[0].matches)await d.act({type:'override',matchId:m.id,matchVersion:m.version,score:[11,m.court],note:'Recorded'});
+  const visible=await display();
+  assert.equal(visible.board.entries.length,2);
+  assert.equal((await d.act(toggle(false),d.guest)).status,403);
+  assert.equal((await d.act({type:'displayLeaderboard',show:'false'})).status,400);
+  assert.equal((await d.act(toggle(false))).status,200);
+  assert.deepEqual(await display(),{...visible,board:null});
+  assert.deepEqual((await d.read(d.guest)).leaderboard,visible.board);
+  assert.equal((await d.read()).leaderboard.entries.length,8);
+  await d.act(toggle(true));
+  assert.deepEqual(await display(),visible);
+  await d.act(toggle(false));
+  await d.act({type:'end'});
+  assert.equal(d.view.status,'ended');
+  assert.equal((await display()).board,null);
+  assert.equal((await d.act(toggle(true))).status,200);
+  assert.deepEqual((await display()).board,visible.board);
+  await d.act({type:'leaderboardVisibility',visibility:'none'});
+  assert.equal((await display()).board,null);
+ }finally{d.DB.raw.close();}
+});
+
+test('court display can start hidden without hiding participant results',async()=>{
+ const d=await setup(8,{displayLeaderboard:false,leaderboardVisibility:'full'});
+ try{
+  assert.equal((await d.call(d.host,d.path+'/display')).display.board,null);
+  assert.ok((await d.read(d.guest)).leaderboard);
+ }finally{d.DB.raw.close();}
+});

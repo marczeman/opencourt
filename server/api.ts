@@ -41,7 +41,7 @@ export async function api(request:Request,env:{DB:Database}):Promise<Response>{
    const seed=String(body.seed||token().slice(0,12)).slice(0,80);
    for(let attempt=0;attempt<5;attempt++){
     const alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',bytes=crypto.getRandomValues(new Uint8Array(6)),code=Array.from(bytes,b=>alphabet[b%32]).join('');
-    const s:Session={code,title,host:actor,hostName,cohosts:[],recoveryHash:await hash(recovery),...config,leaderboardFields:fields,seed,status:'lobby',players,rounds:[],audit:[{at:now,action:'created',detail:'Session created'}],createdAt:now};
+    const s:Session={code,title,host:actor,hostName,cohosts:[],recoveryHash:await hash(recovery),...config,displayLeaderboard:body.displayLeaderboard!==false,leaderboardFields:fields,seed,status:'lobby',players,rounds:[],audit:[{at:now,action:'created',detail:'Session created'}],createdAt:now};
     refreshPlan(s,now);
     const result=await env.DB.prepare('INSERT OR IGNORE INTO sessions (code,state,revision,created_at) VALUES (?,?,1,?)').bind(code,JSON.stringify(s),now).run();
     if(result.meta.changes)return json({session:publicView(s,actor,1),recovery},201);

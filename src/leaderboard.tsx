@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {Trophy,ChevronDown,Eye} from 'lucide-react';
+import {Trophy,ChevronDown,Eye,Monitor} from 'lucide-react';
 import type {Ranking,LeaderboardVisibility,View,LeaderboardFields,VisibleEntry} from './engine/types';
 import './leaderboard.css';
 
@@ -14,6 +14,20 @@ export function LeaderDetails({row,estimate,showGames=false}:{row:VisibleEntry;e
   {(games||record)&&<span>{[games,record].filter(Boolean).join(' · ')}</span>}
   {estimate!==undefined&&<span>Estimated strength&nbsp;<b>{estimate.toFixed(2)}</b></span>}
  </span>;
+}
+
+type DisplayChange=(show:boolean)=>void;
+export function DisplayLeaderboardSwitch({visibility,show,onChange,busy=false}:{
+ visibility?:LeaderboardVisibility;show?:boolean;onChange:DisplayChange;busy?:boolean;
+}){
+ if(!visibility||visibility==='off'||visibility==='none')return null;
+ return <label className="display-board-toggle">
+  <Monitor size={19} aria-hidden="true"/>
+  <span>Show leaderboard on court display
+   <small>Players’ Results tab stays unchanged.</small>
+  </span>
+  <input type="checkbox" role="switch" aria-label="Show leaderboard on court display" checked={show!==false} disabled={busy} onChange={e=>onChange(e.target.checked)}/>
+ </label>;
 }
 
 const visibilityNames={full:'Full leaderboard',top_half:'Top half only',top_n:'Top N players',none:'Hidden from players',off:'Off for everyone'};
@@ -41,23 +55,24 @@ export function LeaderboardVisibilityField({ranking,onRanking,value,onChange,lim
  <p>{value==='off'?'No leaderboard is displayed.':'Hosts and co-hosts see all standings.'} Match scores and playing history stay visible.</p>{value==='top_half'&&<p>Half of ranked players, rounded up. Tied groups crossing halfway stay hidden.</p>}{value==='top_n'&&<p>Show up to this many ranked players. Tied groups crossing the limit stay hidden, so fewer players may appear.</p>}</div>;
 }
 
-export function LeaderboardControls({view,busy,onChange}:{view:View;busy:boolean;onChange:(value:LeaderboardVisibility,limit?:number,fields?:LeaderboardFields,ranking?:Ranking)=>void}){
+export function LeaderboardControls({view,busy,onChange,onDisplay}:{onDisplay:DisplayChange;view:View;busy:boolean;onChange:(value:LeaderboardVisibility,limit?:number,fields?:LeaderboardFields,ranking?:Ranking)=>void}){
  const savedLimit=view.leaderboardLimit??8,[draft,setDraft]=useState<string|null>(null);
  const limit=Number(draft??savedLimit);
  useEffect(()=>{if(draft!==null&&Number(draft)===savedLimit)setDraft(null);},[savedLimit]);
  const valid=Number.isInteger(limit)&&limit>=1&&limit<=200;
  if(!view.isHost||view.recordScores===false)return null;
- return <details className="leaderboard-controls"><summary><Eye size={17}/><span>Players: {view.leaderboardVisibility==='top_n'?`Top ${savedLimit} players`:visibilityNames[view.leaderboardVisibility??'none']}</span><ChevronDown size={16}/></summary><LeaderboardVisibilityField ranking={view.mode==='auto_skill'?(view.ranking??'win_percentage'):undefined} onRanking={ranking=>onChange(view.leaderboardVisibility??'none',savedLimit,undefined,ranking)} value={view.leaderboardVisibility??'none'} onChange={value=>onChange(value,valid?limit:savedLimit)} limit={draft??String(savedLimit)} onLimit={setDraft} pendingLimit={view.leaderboardVisibility==='top_n'&&limit!==savedLimit} fields={view.leaderboardFields??{record:true,strength:false}} onFields={fields=>onChange(view.leaderboardVisibility??'none',savedLimit,fields)} disabled={busy}/>{view.leaderboardVisibility==='top_n'&&<div className="leaderboard-limit-save"><button type="button" className="button outline" disabled={busy||!valid||limit===savedLimit} onClick={()=>onChange('top_n',limit)}>Apply limit</button>{!valid&&<p role="alert">Enter a whole number from 1 to 200.</p>}</div>}{view.mode==='auto_skill'&&view.players.some(p=>p.initialSkill!==3||view.ranking==='strength')&&<p className="leaderboard-control-note">Switching ranking methods recalculates ratings from confirmed games and can affect future pairings. Win percentage restores any earlier starting estimates.</p>}<p className="leaderboard-control-note">Saved changes apply to everyone, including after the session ends.</p></details>;
+ return <><DisplayLeaderboardSwitch visibility={view.leaderboardVisibility} show={view.displayLeaderboard} busy={busy} onChange={onDisplay}/>
+ <details className="leaderboard-controls"><summary><Eye size={17}/><span>Players: {view.leaderboardVisibility==='top_n'?`Top ${savedLimit} players`:visibilityNames[view.leaderboardVisibility??'none']}</span><ChevronDown size={16}/></summary><LeaderboardVisibilityField ranking={view.mode==='auto_skill'?(view.ranking??'win_percentage'):undefined} onRanking={ranking=>onChange(view.leaderboardVisibility??'none',savedLimit,undefined,ranking)} value={view.leaderboardVisibility??'none'} onChange={value=>onChange(value,valid?limit:savedLimit)} limit={draft??String(savedLimit)} onLimit={setDraft} pendingLimit={view.leaderboardVisibility==='top_n'&&limit!==savedLimit} fields={view.leaderboardFields??{record:true,strength:false}} onFields={fields=>onChange(view.leaderboardVisibility??'none',savedLimit,fields)} disabled={busy}/>{view.leaderboardVisibility==='top_n'&&<div className="leaderboard-limit-save"><button type="button" className="button outline" disabled={busy||!valid||limit===savedLimit} onClick={()=>onChange('top_n',limit)}>Apply limit</button>{!valid&&<p role="alert">Enter a whole number from 1 to 200.</p>}</div>}{view.mode==='auto_skill'&&view.players.some(p=>p.initialSkill!==3||view.ranking==='strength')&&<p className="leaderboard-control-note">Switching ranking methods recalculates ratings from confirmed games and can affect future pairings. Win percentage restores any earlier starting estimates.</p>}<p className="leaderboard-control-note">Saved changes apply to everyone, including after the session ends.</p></details></>;
 }
 
 const signed=(value:number)=>`${value>0?'+':''}${value.toFixed(2)}`;
-export function Leaderboard({view,busy,onVisibility}:{view:View;busy:boolean;onVisibility:(value:LeaderboardVisibility,limit?:number,fields?:LeaderboardFields,ranking?:Ranking)=>void}){
- const board=view.leaderboard;if(!board)return view.isHost?<LeaderboardControls view={view} busy={busy} onChange={onVisibility}/>:null;
+export function Leaderboard({view,busy,onVisibility,onDisplay}:{onDisplay:DisplayChange;view:View;busy:boolean;onVisibility:(value:LeaderboardVisibility,limit?:number,fields?:LeaderboardFields,ranking?:Ranking)=>void}){
+ const board=view.leaderboard;if(!board)return view.isHost?<LeaderboardControls view={view} busy={busy} onChange={onVisibility} onDisplay={onDisplay}/>:null;
  return <section className="leaderboard" aria-labelledby="leaderboard-heading">
   <div className="leaderboard-heading"><div><h2 id="leaderboard-heading"><Trophy size={21}/>{!view.isHost&&['top_half','top_n'].includes(view.leaderboardVisibility??'')?'Session leaders':'Leaderboard'}</h2><p>{view.isHost?'Host view · full standings':'Confirmed games only'} · Ranked by {board.ranking==='strength'?'estimated strength':'win percentage'}</p></div></div>
   {!view.isHost&&view.leaderboardVisibility==='top_half'&&<p className="leaderboard-scope"><strong>Top half only</strong>The host has chosen to show only the top half of ranked players. Other players are intentionally hidden.</p>}
   {!view.isHost&&view.leaderboardVisibility==='top_n'&&<p className="leaderboard-scope"><strong>Top {view.leaderboardLimit??8} players only</strong>The host has limited this leaderboard to up to {view.leaderboardLimit??8} ranked players. Other players are intentionally hidden.</p>}
-  <LeaderboardControls view={view} busy={busy} onChange={onVisibility}/>
+  <LeaderboardControls view={view} busy={busy} onChange={onVisibility} onDisplay={onDisplay}/>
   {board.entries.length>0?<><div className="leaderboard-labels" aria-hidden="true"><span>Player</span><span>Win %</span><span>Avg ±</span></div><ol className="leaderboard-list">{board.entries.map(row=>{
    const player=view.players.find(p=>p.id===row.playerId),estimate=view.isHost&&(board.ranking==='strength'||view.mode==='balanced'||view.leaderboardFields?.strength)?player?.skill:row.estimate,tied=board.entries.filter(p=>p.rank===row.rank).length>1;
    return <li key={row.playerId} className={row.playerId===view.myPlayerId?'leaderboard-mine':''}><details><summary aria-label={`${tied?'Joint ':''}Rank ${row.rank}, ${player?.name}, ${recordText(row)} ${estimate===undefined?'':'estimated strength '+estimate.toFixed(2)}, ${row.winPercentage.toFixed(1)} percent wins, average point difference ${signed(row.averagePointDifference)}`}>

@@ -14,7 +14,7 @@ export function displayView(s:Session){
    matches:round.matches.map(({court,teams,status,score})=>({court,teams,status,score}))
   }:null,
   visibility:s.leaderboardVisibility,limit:s.leaderboardLimit??8,
-  board:s.recordScores===false?null:leaderboardView(s,false)
+  board:s.displayLeaderboard===false||s.recordScores===false?null:leaderboardView(s,false)
  };
 }
 export type DisplayView=ReturnType<typeof displayView>;

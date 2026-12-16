@@ -106,6 +106,11 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
  }else if(a.type==='availability'){
   hostOnly();active();const p=s.players.find(x=>x.id===a.playerId);assert(p,'Player not found.',404);assert(['ready','break','left'].includes(String(a.status)),'Invalid availability.');
   if(p.status!=='ready'&&a.status==='ready'){p.waitingSince=now;p.consecutiveRests=0;}p.status=a.status as Player['status'];audit('availability',`${p.name}: ${p.status}`);
+ }else if(a.type==='displayLeaderboard'){
+  hostOnly();
+  assert(typeof a.show==='boolean','Choose whether to show the leaderboard on the court display.');
+  s.displayLeaderboard=a.show;
+  audit('displayLeaderboard',a.show?'Court display leaderboard enabled':'Court display leaderboard hidden');
  }else if(a.type==='leaderboardVisibility'){
   hostOnly();
   if(a.ranking!==undefined)s.ranking=rankingMethod(a.ranking,s.mode??'auto_skill');
