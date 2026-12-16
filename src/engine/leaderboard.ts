@@ -8,7 +8,7 @@ function compare(a:LeaderboardEntry,b:LeaderboardEntry){
   (b.pointsFor-b.pointsAgainst)*a.games-(a.pointsFor-a.pointsAgainst)*b.games;
 }
 
-export function calculateLeaderboard(session:Pick<Session,'players'|'rounds'>):LeaderboardEntry[]{
+export function calculateLeaderboard(session:Pick<Session,'players'|'rounds'|'ranking'|'mode'>):LeaderboardEntry[]{
  const stats=new Map(session.players.map(p=>[p.id,{playerId:p.id,rank:0,games:0,wins:0,losses:0,draws:0,pointsFor:0,pointsAgainst:0,winPercentage:0,averagePointDifference:0}]));
  for(const round of session.rounds)for(const match of round.matches){
   if(match.status!=='confirmed'||!match.score)continue;
@@ -20,10 +20,14 @@ export function calculateLeaderboard(session:Pick<Session,'players'|'rounds'>):L
    if(own>other)row.wins++;else if(own<other)row.losses++;else row.draws++;
   }));
  }
+ const byStrength=session.mode==='auto_skill'&&session.ranking==='strength';
+ const strength=new Map(session.players.map(p=>[p.id,Number(p.skill.toFixed(2))]));
+ const order=(a:LeaderboardEntry,b:LeaderboardEntry)=>
+  (byStrength?strength.get(b.playerId)!-strength.get(a.playerId)!:0)||compare(a,b);
  const names=new Map(session.players.map(p=>[p.id,p.name]));
- const rows=[...stats.values()].filter(r=>r.games>0).sort((a,b)=>compare(a,b)||names.get(a.playerId)!.localeCompare(names.get(b.playerId)!)||a.playerId.localeCompare(b.playerId));
+ const rows=[...stats.values()].filter(r=>r.games>0).sort((a,b)=>order(a,b)||names.get(a.playerId)!.localeCompare(names.get(b.playerId)!)||a.playerId.localeCompare(b.playerId));
  rows.forEach((row,i)=>{
-  row.rank=i>0&&compare(row,rows[i-1])===0?rows[i-1].rank:i+1;
+  row.rank=i>0&&order(row,rows[i-1])===0?rows[i-1].rank:i+1;
   row.winPercentage=row.wins/row.games*100;
   row.averagePointDifference=(row.pointsFor-row.pointsAgainst)/row.games;
  });
@@ -32,7 +36,9 @@ export function calculateLeaderboard(session:Pick<Session,'players'|'rounds'>):L
 
 export function leaderboardView(session:Session,isHost:boolean):LeaderboardView|null{
  const board=rankedSubset(session,isHost);
- if(!board||isHost||!board.entries.length)return board;
+ if(!board)return null;
+ if(session.mode==='auto_skill'&&session.ranking==='strength')board.ranking='strength';
+ if(isHost||!board.entries.length)return board;
  const showEstimate=session.leaderboardVisibility==='top_n'&&session.leaderboardFields?.strength===true;
  const contributions=showEstimate&&session.mode==='balanced'?fit(session):null;
  board.entries=board.entries.map(({wins,losses,draws,...row})=>{

@@ -34,7 +34,8 @@ export function schedule(players:Player[],courts:number,history:Round[],seed:str
   }).sort((a,b)=>Math.round((a.imbalance-b.imbalance)*1e9)||a.repeats-b.repeats||a.tie-b.tie);
   matches.push({id:`r${number}c${matches.length+1}`,court:matches.length+1,teams:options[0].teams.map(t=>t.map(p=>p.id)) as [string[],string[]],status:'playing',version:1});
  }
- const round={number,startedAt:now,matches,resting:ordered.slice(capacity).map(p=>p.id),eligible:ready.map(p=>p.id)};
+ const round:Round={number,startedAt:now,matches,resting:ordered.slice(capacity).map(p=>p.id),eligible:ready.map(p=>p.id)};
+ if(mode==='auto_skill')round.ratingModel='responsive';
  allocateRound(players,round,now);return round;
 }
 
@@ -62,11 +63,20 @@ function mixPlayers(players:Player[],partners:Map<string,number>,opponents:Map<s
 // Replay confirmed results chronologically, so corrections never apply an adjustment twice.
 export function recalculateSkills(players:Player[],rounds:Round[]){
  const map=new Map(players.map(p=>[p.id,p]));for(const p of players)p.skill=p.initialSkill;
+ const games=new Map<string,number>();
  for(const r of rounds)for(const m of r.matches){if(m.status!=='confirmed'||!m.score)continue;
  const avg=(t:string[])=>t.reduce((n,id)=>n+map.get(id)!.skill,0)/2;
- const expected=1/(1+10**((avg(m.teams[1])-avg(m.teams[0]))/1.5));
+ // Keep the original formula for saved rounds and ordinary Jumble.
+ const responsive=r.ratingModel==='responsive';
+ const expected=1/(1+10**((avg(m.teams[1])-avg(m.teams[0]))/(responsive?0.9:1.5)));
  const actual=m.score[0]===m.score[1]?0.5:m.score[0]>m.score[1]?1:0;
- const delta=0.08*(actual-expected);
+ // One shared step keeps both teams' changes symmetric. Taper as evidence accumulates.
+ const ids=m.teams.flat();
+ const experience=ids.reduce((sum,id)=>sum+(games.get(id)??0),0)/ids.length;
+ const margin=Math.abs(m.score[0]-m.score[1])/Math.max(1,...m.score);
+ const step=responsive?(0.20-0.08*Math.min(1,experience/10))*(0.8+0.4*margin):0.08;
+ const delta=step*(actual-expected);
+ for(const id of ids)games.set(id,(games.get(id)??0)+1);
  m.teams.forEach((t,i)=>t.forEach(id=>{const p=map.get(id)!;p.skill=Math.max(1,Math.min(6,p.skill+(i===0?delta:-delta)));}));
  }
 }

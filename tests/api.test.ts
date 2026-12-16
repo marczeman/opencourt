@@ -278,3 +278,26 @@ test('competing invitations and claims commit once; extra organiser grants are b
   for(let i=2;i<20;i++)assert.equal((await d.call(d.host,d.path+'/claim-link',{revision:(await d.read()).revision})).status,200);assert.equal((await d.call(d.host,d.path+'/claim-link',{revision:(await d.read()).revision})).status,429);
  }finally{d.DB.raw.close();}
 });
+
+test('Auto Skill Match ranking persists, respects public privacy and is restricted to hosts',async()=>{
+ const d=await setup(8,{mode:'auto_skill',ranking:'strength',leaderboardVisibility:'full'});
+ try{
+  assert.equal(d.view.ranking,'strength');
+  await d.act({type:'round'});
+  for(const m of d.view.rounds[0].matches)await d.act({type:'override',matchId:m.id,matchVersion:m.version,score:[11,m.court],note:'Entered'});
+  const guest=await d.read(d.guest);
+  assert.equal(guest.leaderboard.ranking,'strength');
+  assert.ok(guest.leaderboard.entries.every((r:any)=>r.estimate===undefined));
+  assert.deepEqual((await d.call(d.guest,d.path+'/display')).display.board,guest.leaderboard);
+  const change={type:'leaderboardVisibility',visibility:'top_n',limit:2,fields:{record:false,strength:true}};
+  assert.equal((await d.act({...change,ranking:'win_percentage'},d.guest)).status,403);
+  assert.equal((await d.act({...change,ranking:'unknown'})).status,400);
+  await d.act(change);
+  const board=(await d.read(d.guest)).leaderboard;
+  assert.equal(board.ranking,'strength');
+  assert.equal(board.entries.length,2);
+  assert.ok(board.entries.every((row:any)=>row.estimate>3&&row.wins===undefined));
+  await d.act({...change,ranking:'win_percentage'});
+  assert.equal((await d.read()).ranking,'win_percentage');
+ }finally{d.DB.raw.close();}
+});

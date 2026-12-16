@@ -125,7 +125,7 @@ export function CourtDisplay({data,offline=false,onExit}:{data:DisplayView;offli
      <Pages reset={reset}>{board.entries.map(row=>
       <div className="display-rank" key={row.playerId}><b>{row.rank}</b><strong>{name(row.playerId)}{(row.wins!==undefined||row.estimate!==undefined)&&<small className="display-record"><LeaderDetails row={row} estimate={row.estimate}/></small>}</strong><b>{Number(row.winPercentage.toFixed(1))}%</b><span>{row.averagePointDifference>0?'+':''}{row.averagePointDifference.toFixed(2)}</span></div>)}</Pages>
     </>:<div className="display-empty">{board.hasResults?'Leaders will appear when the tie at the cutoff is resolved.':'Waiting for the first confirmed scores.'}</div>}
-    <div className="display-foot">Confirmed games only{board.cutoffTied?' · Ties across the limit are hidden':''}</div>
+    <div className="display-foot">Ranked by {board.ranking==='strength'?'estimated strength':'win percentage'} · Confirmed games only{board.cutoffTied?' · Ties across the limit are hidden':''}</div>
    </section>}
   </div>
  </main>;

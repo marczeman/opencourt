@@ -80,3 +80,18 @@ test('Top N settings validate bounds and persist after ending without changing h
  const changed=applyAction(s,'host',{type:'leaderboardVisibility',visibility:'top_n',limit:2});assert.equal(changed.leaderboardLimit,2);assert.deepEqual(changed.rounds,s.rounds);assert.equal(publicView(changed,'a',2).leaderboard!.entries.length,2);
  assert.throws(()=>applyAction(s,'a',{type:'leaderboardVisibility',visibility:'top_n',limit:200,isHost:true}),/Only the host/);
 });
+
+test('strength ranks by displayed hundredths, then win percentage and average margin before clipping',()=>{
+ const s=fixture([game('ab','cd',[15,10]),game('ef','gh',[15,14])]);
+ s.mode='auto_skill';
+ s.players[2].skill=3.3;
+ s.players[3].skill=3.003;
+ s.players[4].skill=3.004;
+ const before=structuredClone(s);
+ const ranked=applyAction(s,'host',{type:'leaderboardVisibility',visibility:'top_n',limit:3,ranking:'strength'},1200);
+ assert.deepEqual(leaderboardView(ranked,false)?.entries.map(r=>[r.playerId,r.rank]),[['c',1],['a',2],['b',2]]);
+ assert.deepEqual(ranked.rounds,before.rounds);
+ assert.deepEqual(ranked.players,before.players);
+ assert.equal(calculateLeaderboard(s)[0].playerId,'a');
+ assert.throws(()=>applyAction({...s,mode:'jumble'},'host',{type:'leaderboardVisibility',visibility:'full',ranking:'strength'},1200));
+});

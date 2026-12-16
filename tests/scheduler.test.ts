@@ -39,9 +39,27 @@ test('fewer than four ready players cannot start; scoring validates completed ga
  }
  assert.deepEqual(validateScore([8,8],'timed'),[8,8]);
 });
-test('skill changes are modest, confirmed-only and corrections replay without double application',()=>{
- const players=roster(4);players.forEach(p=>{p.skill=3;p.initialSkill=3;});const r=schedule(players,1,[],'elo',1000);r.matches[0].score=[11,5];r.matches[0].status='pending';recalculateSkills(players,[r]);assert.ok(players.every(p=>p.skill===3));r.matches[0].status='confirmed';recalculateSkills(players,[r]);const first=players.map(p=>p.skill);assert.ok(first.every(s=>Math.abs(s-3)<=.08));recalculateSkills(players,[r]);assert.deepEqual(players.map(p=>p.skill),first);r.matches[0].score=[5,11];recalculateSkills(players,[r]);assert.deepEqual(players.map(p=>Number(p.skill.toFixed(6))),first.map(s=>Number((6-s).toFixed(6))));
+test('Auto Skill Match changes are responsive, confirmed-only and corrections replay without double application',()=>{
+ const players=roster(4);players.forEach(p=>{p.skill=3;p.initialSkill=3;});const r=schedule(players,1,[],'elo',1000);r.matches[0].score=[11,5];r.matches[0].status='pending';recalculateSkills(players,[r]);assert.ok(players.every(p=>p.skill===3));r.matches[0].status='confirmed';recalculateSkills(players,[r]);const first=players.map(p=>p.skill);assert.ok(first.every(s=>Math.abs(s-3)>.08&&Math.abs(s-3)<=.12));recalculateSkills(players,[r]);assert.deepEqual(players.map(p=>p.skill),first);r.matches[0].score=[5,11];recalculateSkills(players,[r]);assert.deepEqual(players.map(p=>Number(p.skill.toFixed(6))),first.map(s=>Number((6-s).toFixed(6))));
 });
 test('settings do not change the scoring rule for an existing round',()=>{
  const s:Session={code:'ABC234',title:'Test',host:'host',recoveryHash:'',courts:1,scoring:'11',seed:'test',status:'lobby',createdAt:1000,players:roster(4),rounds:[],audit:[]};const started=applyAction(s,'host',{type:'round'},1000);const changed=applyAction(started,'host',{type:'settings',courts:2,scoring:'21',title:'Test'},1000);assert.equal(changed.rounds[0].scoring,'11');const result=applyAction(changed,'host',{type:'override',matchId:'r1c1',matchVersion:1,score:[11,5],note:'Recorded courtside'},1000);assert.equal(result.rounds[0].matches[0].status,'confirmed');
+});
+
+test('early Auto Skill Match updates reflect margin, taper with experience and preserve legacy scores',()=>{
+ const players=roster(4);
+ players.forEach(p=>{p.skill=3;p.initialSkill=3;});
+ const r=schedule(players,1,[],'quick',1000),m=r.matches[0];
+ const winner=players.find(p=>p.id===m.teams[0][0])!;
+ m.status='confirmed';m.score=[15,14];
+ recalculateSkills(players,[r]);
+ const close=winner.skill;
+ m.score=[15,0];recalculateSkills(players,[r]);
+ assert.ok(winner.skill>close&&close>3.08);
+ assert.equal(winner.skill,3.12);
+ const draw=structuredClone(r);draw.matches[0].score=[0,0];
+ recalculateSkills(players,[...Array(10).fill(draw),r]);
+ assert.ok(winner.skill<close&&winner.skill>3.04);
+ delete r.ratingModel;recalculateSkills(players,[r]);
+ assert.equal(winner.skill,3.04);
 });
