@@ -8,7 +8,7 @@ const family='Arial, "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-
 
 export async function renderSchedulePdf(doc:ScheduleDocument,canvas:HTMLCanvasElement){
  const pdf=await PDFDocument.create();
- pdf.setTitle(`${doc.title} - Jumble doubles schedule`);pdf.setAuthor('Open Court');
+ pdf.setTitle(`${doc.title} - ${doc.americano?'Americano':'Jumble doubles'} schedule`);pdf.setAuthor('Open Court');
  const regular=pdf.embedStandardFont(StandardFonts.Helvetica),bold=pdf.embedStandardFont(StandardFonts.HelveticaBold);
  const supported=new Set(regular.getCharacterSet());
  const native=(s:string)=>Array.from(s).every(ch=>supported.has(ch.codePointAt(0)!));

@@ -1,3 +1,4 @@
+import {pointsMode,planned} from './engine/points';
 import {useState} from 'react';
 import {CalendarRange,ChevronDown,Download,LoaderCircle} from 'lucide-react';
 import type {PlayMode,Round,View} from './engine/types';
@@ -6,16 +7,36 @@ import './play-modes.css';
 export function PlayOptions({mode,onMode,recordScores,onScores,totalRounds,onRounds,locked=false}:{mode:PlayMode;onMode:(v:PlayMode)=>void;recordScores:boolean;onScores:(v:boolean)=>void;totalRounds:string;onRounds:(v:string)=>void;locked?:boolean}){
  return <div className="play-options"><span className="play-options-label">Play style</span><div className="mode-choices">
   <label className={mode==='auto_skill'?'chosen':''}><input type="radio" aria-label="Auto Skill Match" checked={mode==='auto_skill'} disabled={locked} onChange={()=>onMode('auto_skill')}/><span><strong>Auto Skill Match</strong><small>Fair turns, similar skills. Matchups each round.</small></span></label>
-  <label className={mode!=='auto_skill'?'chosen':''}><input type="radio" aria-label="Jumble doubles" checked={mode!=='auto_skill'} disabled={locked} onChange={()=>onMode('jumble')}/><span><strong>Jumble doubles</strong><small>Fair turns and fresh partners. Choose a rotation below.</small></span></label>
+  <label className={(mode==='jumble'||mode==='balanced')?'chosen':''}><input type="radio" aria-label="Jumble doubles" checked={mode==='jumble'||mode==='balanced'} disabled={locked} onChange={()=>onMode('jumble')}/><span><strong>Jumble doubles</strong><small>Fair turns and fresh partners. Choose a rotation below.</small></span></label>
+ {(['americano','mexicano'] as const).map(value=><label key={value} className={mode===value?'chosen':''}>
+  <input type="radio" aria-label={value==='americano'?'Americano':'Mexicano'} checked={mode===value} disabled={locked} onChange={()=>onMode(value)}/>
+  <span><strong>{value==='americano'?'Americano':'Mexicano'}</strong><small>{value==='americano'?'Rotate partners on a fixed schedule. Every point counts.':'Start with a random draw, then play others close to you on points.'}</small></span>
+ </label>)}
  </div>
- {mode!=='auto_skill'&&<label>Jumble rotation<select disabled={locked} value={mode} onChange={e=>onMode(e.target.value as PlayMode)}>
+ {(mode==='jumble'||mode==='balanced')&&<label>Jumble rotation<select disabled={locked} value={mode} onChange={e=>onMode(e.target.value as PlayMode)}>
  <option value="jumble">Classic · fixed schedule</option><option value="balanced">Balanced Jumble · adaptive</option>
  </select><small>{mode==='balanced'?'Spreads stronger and weaker partners and opponents across the session. Each round is revealed when it starts.':'View and print the entire schedule before play.'}</small></label>}
  {locked&&<p className="mode-hint">Play style is fixed once the first round starts.</p>}
- {mode!=='auto_skill'&&<label>{mode==='balanced'?'Planned rounds':'Total scheduled rounds'}<input type="number" inputMode="numeric" min={1} max={50} required value={totalRounds} onChange={e=>onRounds(e.target.value)}/><small>{mode==='balanced'?'Plan for the maximum you expect. You can finish early or adjust this between rounds.':'You can extend the plan later, up to 50 rounds.'}</small></label>}
- {mode==='balanced'?<p className="mode-hint">Scores required. Confirmed results update private strength estimates. Rest turns stay independent of skill.</p>:mode==='auto_skill'?<p className="mode-hint">Scores required. Validated results refine skill estimates for the next round.</p>:<label>Score recording<select value={recordScores?'on':'off'} onChange={e=>onScores(e.target.value==='on')}><option value="on">On · record results</option><option value="off">Off · just play and rotate</option></select></label>}
+ {mode!=='auto_skill'&&<label>{!planned(mode)?'Planned rounds':'Total scheduled rounds'}<input type="number" inputMode="numeric" min={1} max={50} required value={totalRounds} onChange={e=>onRounds(e.target.value)}/><small>{mode==='balanced'?'Plan for the maximum you expect. You can finish early or adjust this between rounds.':'You can extend the plan later, up to 50 rounds.'}</small></label>}
+ {pointsMode(mode)?<p className="mode-hint">Each player earns their team’s points. Scheduled rests also earn points. Breaks and absences earn none.</p>:mode==='balanced'?<p className="mode-hint">Scores required. Confirmed results update private strength estimates. Rest turns stay independent of skill.</p>:mode==='auto_skill'?<p className="mode-hint">Scores required. Validated results refine skill estimates for the next round.</p>:<label>Score recording<select value={recordScores?'on':'off'} onChange={e=>onScores(e.target.value==='on')}><option value="on">On · record results</option><option value="off">Off · just play and rotate</option></select></label>}
  {!recordScores&&<p className="mode-hint">No score entry or leaderboard. The host moves everyone on when a round finishes.</p>}
  </div>;
+}
+
+export function PointsScoring({scoring,onScoring,fixed,onFixed,rest,onRest,locked=false}:{
+ scoring:string;onScoring:(value:'fixed'|'15')=>void;fixed:number;onFixed:(n:number)=>void;rest:string;onRest:(v:string)=>void;locked?:boolean;
+}){
+ const rally=scoring==='fixed';
+ return <fieldset disabled={locked} className="points-scoring">
+  <label>Scoring format<select value={scoring} onChange={e=>{const next=e.target.value as 'fixed'|'15';onScoring(next);if(Number(rest)>(next==='15'?15:fixed))onRest(next==='15'?'9':String(fixed/2+1));}}>
+   <option value="fixed">Fixed total points · rally scoring</option><option value="15">First to 15 · traditional scoring</option>
+  </select></label>
+  {rally&&<label>Total points per game<select value={fixed} onChange={e=>onFixed(Number(e.target.value))}>
+   {[8,12,16,20,24,28,32,36,40,48].map(n=><option key={n} value={n}>{n} points · {n/4} serves each</option>)}
+  </select><small>Play exactly {fixed} rallies. Each player serves {fixed/4} times. A draw is allowed.</small></label>}
+  <label>Points per scheduled rest<input type="number" required min={0} max={rally?fixed:15} inputMode="numeric" value={rest} onChange={e=>onRest(e.target.value)}/>
+   <small>{locked?'Scoring and rest points are fixed for this session.':'These rules stay fixed after round one starts. Standings use total points.'}</small></label>
+ </fieldset>;
 }
 
 export function RoundPlan({view}:{view:View}){

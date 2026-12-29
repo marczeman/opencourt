@@ -103,7 +103,7 @@ export function CourtDisplay({data,offline=false,onExit}:{data:DisplayView;offli
   <header className="display-header">
    <div className="display-title">
     <div>{offline?<span role="status"><WifiOff size={16}/> Reconnecting · Last update shown</span>:<><i/>{onExit?'Sample session':ended?'Session complete':round?'Live courts':'Player lobby'}</>}</div>
-    <h1>{data.title}</h1>
+    <h1>{data.title}</h1>{data.format&&<small className="display-format">{data.format}</small>}
    </div>
    {onExit?<button onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen();onExit();}}>Exit sample</button>:
     <div className="display-join"><div>Scan to join<strong>{code}</strong></div>
@@ -122,11 +122,11 @@ export function CourtDisplay({data,offline=false,onExit}:{data:DisplayView;offli
    </section>
    {board&&<section className="display-ranking">
     <div className="display-heading"><h2><Trophy size={24}/>Leaderboard</h2><span>{scope}</span></div>
-    {rows.length?<><div className="display-rank display-labels"><span>#</span><span>Player</span><span>Win %</span><span>Avg ±</span></div>
+    {rows.length?<><div className="display-rank display-labels"><span>#</span><span>Player</span><span>{board.points?'Points':'Win %'}</span><span>{board.points?'Rest pts':'Avg ±'}</span></div>
      <Pages reset={reset}>{rows.map((row,index)=>row===null?<div className="display-rank blur-row" key={'hidden-'+index}><BlurredRow position={index+1}/></div>:
-      <div className="display-rank" key={row.playerId}><b>{row.rank}</b><strong>{name(row.playerId)}{(row.wins!==undefined||row.estimate!==undefined)&&<small className="display-record"><LeaderDetails row={row} estimate={row.estimate}/></small>}</strong><b>{Number(row.winPercentage.toFixed(1))}%</b><span>{row.averagePointDifference>0?'+':''}{row.averagePointDifference.toFixed(2)}</span></div>)}</Pages>
+      <div className="display-rank" key={row.playerId}><b>{row.rank}</b><strong>{name(row.playerId)}{(row.wins!==undefined||row.estimate!==undefined)&&<small className="display-record"><LeaderDetails row={row} estimate={row.estimate}/></small>}</strong><b>{board.points?row.totalPoints:Number(row.winPercentage.toFixed(1))+'%'}</b><span>{board.points?row.restCredit:(row.averagePointDifference>0?'+':'')+row.averagePointDifference.toFixed(2)}</span></div>)}</Pages>
     </>:<div className="display-empty">{board.hasResults?'Leaders will appear when the tie at the cutoff is resolved.':'Waiting for the first confirmed scores.'}</div>}
-    <div className="display-foot">Ranked by {board.ranking==='strength'?'estimated strength':'win percentage'} · Confirmed games only{board.cutoffTied?' · Ties across the limit are hidden':''}</div>
+    <div className="display-foot">Ranked by {board.points?'total points including rests':board.ranking==='strength'?'estimated strength':'win percentage'} · {board.points?'Confirmed results':'Confirmed games only'}{board.cutoffTied?' · Ties across the limit are hidden':''}</div>
    </section>}
   </div>
  </main>;

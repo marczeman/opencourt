@@ -402,3 +402,58 @@ test('full leaderboard blur withholds ranked data on display and player views, w
   assert.deepEqual(d.view.leaderboard.entries,original);
  }finally{d.DB.raw.close();}
 });
+
+for(const mode of ['americano','mexicano']){
+ test(mode+' awards scheduled rests once, after validation, including in final standings',async()=>{
+  const d=await setup(5,{mode,courts:1,scoring:'fixed',leaderboardVisibility:'full',totalRounds:2});
+  try{
+   assert.equal(d.view.fixedPoints,16);
+   assert.equal(d.view.restPoints,9);
+   assert.equal(d.view.upcomingRounds.length,mode==='americano'?2:0);
+   await d.act({type:'round'});
+   const first=d.view.rounds[0],m=first.matches[0],bye=first.resting[0];
+   const submit={type:'submit',matchId:m.id,matchVersion:1};
+   assert.equal((await d.act({...submit,score:[10,7]},d.guest)).status,400);
+   assert.equal((await d.act({...submit,score:[10,6]},d.guest)).status,200);
+   assert.equal(d.view.leaderboard.entries.length,0);
+   const settings={type:'settings',title:'Social',mode,scoring:'fixed',courts:1,totalRounds:2};
+   assert.equal((await d.act({...settings,restPoints:8})).status,400);
+   assert.equal((await d.act({...settings,scoring:'15'})).status,400);
+   await d.act({type:'round'});
+   const rows=d.view.leaderboard.entries;
+   assert.deepEqual(rows.map((e:any)=>e.totalPoints),[10,10,9,6,6]);
+   assert.equal(rows[2].playerId,bye);
+   assert.equal(rows[2].games,0);
+   assert.equal(rows[2].restCredit,9);
+   assert.ok(d.view.leaderboard.points);
+   assert.deepEqual((await d.call(d.guest,d.path+'/display')).display.board,(await d.read(d.guest)).leaderboard);
+   const second=d.view.rounds[1];
+   assert.notEqual(second.resting[0],bye);
+   assert.equal((await d.act({type:'override',matchId:m.id,matchVersion:d.view.rounds[0].matches[0].version,score:[8,8],note:'Correct tie'})).status,200);
+   assert.deepEqual(d.view.rounds[1],second);
+   assert.deepEqual(d.view.leaderboard.entries.map((e:any)=>e.totalPoints),[9,8,8,8,8]);
+   await d.act({...submit,matchId:second.matches[0].id,score:[15,1]},d.guest);
+   assert.equal((await d.act({type:'round'})).status,400);
+   assert.equal((await d.act({type:'end'})).status,200);
+   assert.equal(d.view.leaderboard.entries.reduce((n:number,row:any)=>n+row.totalPoints,0),82);
+   assert.ok(summaryRows(d.view)[0].includes('Rest points'));
+  }finally{d.DB.raw.close();}
+ });
+ test(mode+' supports first to 15, custom rest credit and no credit for breaks',async()=>{
+  const d=await setup(6,{mode,courts:1,scoring:'15',restPoints:7,leaderboardVisibility:'full'});
+  try{
+   const absent=d.view.players[0].id;
+   await d.act({type:'availability',playerId:absent,status:'break'});
+   await d.act({type:'round'});
+   const match=d.view.rounds[0].matches[0];
+   const save={type:'override',matchId:match.id,matchVersion:1,note:'Recorded score'};
+   for(const score of [[14,13],[15,15],[16,14]])assert.equal((await d.act({...save,score})).status,400);
+   assert.equal((await d.act({...save,score:[14,15]})).status,200);
+   await d.act({type:'addPlayer',name:'Late'});
+   assert.deepEqual(d.view.leaderboard.entries.map((e:any)=>e.totalPoints),[15,15,14,14,7]);
+   assert.ok(!d.view.leaderboard.entries.some((e:any)=>e.playerId===absent));
+   await d.act({...save,type:'void',matchVersion:2,note:'Entire round cancelled'});
+   assert.equal(d.view.leaderboard.entries.length,0);
+  }finally{d.DB.raw.close();}
+ });
+}

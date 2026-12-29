@@ -23,9 +23,10 @@ export function MobileStart({code,onCode,onJoin,onCreate,onDemo,disabled}:{code:
  </section>;
 }
 
+import {pointsMode} from './engine/points';
 export function MobileResults({view}:{view:View}){
  return <div className="mobile-results">{view.players.map(p=><details className="result-player" key={p.id}>
-  <summary><span className="result-player-name"><strong>{p.name}{p.id===view.myPlayerId?' (you)':''}</strong>{view.isHost&&<span>Estimate {p.skill!.toFixed(2)}</span>}</span><span className="result-count"><b>{p.played}</b>played</span><span className="result-count"><b>{p.rested}</b>rested</span><ChevronDown size={16}/></summary>
-  <div className="result-player-detail"><span>{p.eligible} eligible rounds</span>{view.isHost&&<span>Skill movement: {p.skill!>p.initialSkill!?'+':''}{(p.skill!-p.initialSkill!).toFixed(2)}</span>}</div>
+  <summary><span className="result-player-name"><strong>{p.name}{p.id===view.myPlayerId?' (you)':''}</strong>{view.isHost&&!pointsMode(view.mode)&&<span>Estimate {p.skill!.toFixed(2)}</span>}</span><span className="result-count"><b>{p.played}</b>played</span><span className="result-count"><b>{p.rested}</b>rested</span><ChevronDown size={16}/></summary>
+  <div className="result-player-detail"><span>{p.eligible} eligible rounds</span>{view.isHost&&!pointsMode(view.mode)&&<span>Skill movement: {p.skill!>p.initialSkill!?'+':''}{(p.skill!-p.initialSkill!).toFixed(2)}</span>}</div>
  </details>)}</div>;
 }

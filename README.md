@@ -14,9 +14,19 @@ A standalone, mobile-first pickleball doubles open-play app. No club branding, s
 - Session summaries, history, CSV export, modest internal skill adjustments, and a local sample session.
 - Auto Skill Match with required scoring, Jumble Doubles with optional scoring, and leaderboards with full, top-half, top-N, host-only or completely-off settings.
 
+## Americano and Mexicano
+
+**Americano** creates a printable schedule in advance. With a stable roster and enough courts for everyone to play, each player partners everyone else once over N - 1 rounds for N players. When rests are needed, the scheduler shares court time first and minimises repeated partnerships.
+
+**Mexicano** starts with a random draw. After scheduling fair rests, the app groups the remaining players by total points in fours. Within each group, first and third play second and fourth. Corrections update standings and influence future draws without changing any round already started.
+
+Both formats default to 16 rallies with four serves per player. Enter one team's score and the other fills automatically. Draws are allowed. Alternatively, choose **First to 15**, where 15–14 wins. The host can change the points per scheduled rest before starting. Scoring and rest awards are locked from round one.
+
+Each partner receives their team's points. Scheduled rests earn the configured award once all games in a round are confirmed or void and at least one result counts. With the default rules, a 10–6 result gives the five players 10, 10, 9 (rest), 6 and 6. Breaks, absences and entirely voided rounds earn nothing. Equal totals share a rank.
+
 ## Balanced Jumble
 
-Choose Jumble doubles and then Balanced Jumble. Enter optional numeric seeds as `Name, 3.5` (1–6). Missing estimates use the mean. Set the maximum planned round count, normally 12 for two hours. Adjust this in Settings or end early. Only Classic Jumble has a fixed plan and PDF export. The host-only report is in Results.
+Choose Jumble doubles and then Balanced Jumble. Enter optional numeric seeds as `Name, 3.5` (1–6). Missing estimates use the mean. Set the maximum planned round count, normally 12 for two hours. Adjust this in Settings or end early. Classic Jumble and Americano offer a fixed plan and PDF export. The host-only report is in Results.
 
 The server fixes playing time first using the regular credit rotation. It fits confirmed score margins to a ridge model centred on initial estimates. Seed units correspond to four margin points. This is a heuristic, not a calibrated rating. The host rating scale is centred on 3.0. A deterministic annealer swaps players inside future rounds, comparing predicted chances to random assignments, average partner and opponent strength, repeats and lopsided games. It weighs the last three possible stopping points 25/50/25. It never changes a published assignment or uses actual standings. Only the host report shows the private draft for the next round. Advancing validates scores and recomputes the plan.
 
@@ -39,7 +49,7 @@ Hosts and co-hosts can use the pencil next to a player in **Players** or update 
 
 ## Shared access and co-hosts
 
-The general session link opens immediately without a name or registration. Everyone can inspect current and previous rounds, view future Jumble rounds, and enter or correct any current game score. Only hosts/co-hosts manage the roster, settings and round advancement. Clicking **Validate & next** validates saved scores and locks that round against viewer changes. Ending also validates the final round.
+The general session link opens immediately without a name or registration. Everyone can inspect current and previous rounds, view future Classic Jumble and Americano rounds, and enter or correct any current game score. Only hosts/co-hosts manage the roster, settings and round advancement. Clicking **Validate & next** validates saved scores and locks that round against viewer changes. Ending also validates the final round.
 
 The host enters a public organiser name when creating a session. Host names do not add players: everyone who is playing, including organisers, belongs in the normal roster. The compact **Hosts** panel appears on every session tab and shows the host and accepted co-hosts, with an explanation that they can help, manage players and advance rounds. Organisers can edit their own display name there.
 
@@ -103,7 +113,7 @@ The local SQLite adapter exercises the same SQL and atomic revision checks as D1
 
 ## Deploy with Sites
 
-Jumble doubles has an **Export PDF** button in Round Plan. It downloads a single A4 sheet containing every available played, current and future round, a numbered roster, compact court pairings, resting players and a public session QR. Numbers follow roster order and remain unchanged when players take breaks or leave. The export never recalculates pairings or includes skill estimates, host credentials or private invitation links. Its snapshot notice explains that future rounds may change. The layout selects portrait or landscape and scales down for large plans. PDF generation runs locally in the browser, with no paid service or upload; the PDF and QR libraries load only when Export PDF is pressed.
+Classic Jumble and Americano have an **Export PDF** button in Round Plan. It downloads a single A4 sheet containing every available played, current and future round, a numbered roster, compact court pairings, resting players and a public session QR. Numbers follow roster order and remain unchanged when players take breaks or leave. The export never recalculates pairings or includes skill estimates, host credentials or private invitation links. Its snapshot notice explains that future rounds may change. The layout selects portrait or landscape and scales down for large plans. PDF generation runs locally in the browser, with no paid service or upload; the PDF and QR libraries load only when Export PDF is pressed.
 
 The existing project is declared in `.openai/hosting.json`. Keep its `project_id` unchanged for updates. `d1: "DB"` asks Sites to provision and bind the database. No runtime secrets are needed.
 

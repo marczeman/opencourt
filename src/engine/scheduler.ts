@@ -1,8 +1,9 @@
+import {pointTotals} from './points';
 import type {Player,Round,Match,PlayMode} from './types';
 export function random(seed:string){let h=2166136261;for(const c of seed)h=Math.imul(h^c.charCodeAt(0),16777619);return()=>{h+=0x6D2B79F5;let t=Math.imul(h^(h>>>15),1|h);t^=t+Math.imul(t^(t>>>7),61|t);return((t^(t>>>14))>>>0)/4294967296;};}
 const pair=(a:string,b:string)=>[a,b].sort().join('|');
 // Selection is finished before skill or pairing optimisation: quality never buys court time.
-export function schedule(players:Player[],courts:number,history:Round[],seed:string,now:number,mode:PlayMode='auto_skill'):Round {
+export function schedule(players:Player[],courts:number,history:Round[],seed:string,now:number,mode:PlayMode='auto_skill',restPoints=9):Round {
  const ready=players.filter(p=>p.status==='ready');
  const capacity=Math.min(Math.floor(ready.length/4),courts)*4;
  if(capacity<4)throw new Error('At least four ready players are needed to start a round.');
@@ -10,11 +11,16 @@ export function schedule(players:Player[],courts:number,history:Round[],seed:str
  const tie=new Map(ready.map(p=>[p.id,rng()]));
  const ordered=[...ready].sort((a,b)=>Math.round((b.credit-a.credit)*1e9)||b.consecutiveRests-a.consecutiveRests||a.lastPlayed-b.lastPlayed||a.waitingSince-b.waitingSince||tie.get(a.id)!-tie.get(b.id)!);
  const selected=ordered.slice(0,capacity);
- if(mode==='balanced'){
+ if(mode==='mexicano'){
+  const totals=pointTotals(history,restPoints);
+  const points=(id:string)=>totals.get(id)?.totalPoints??0;
+  selected.sort((a,b)=>points(b.id)-points(a.id)||tie.get(a.id)!-tie.get(b.id)!);
+ }
+ if(mode==='balanced'||mode==='mexicano'){
   const matches:Match[]=[];
   for(let i=0;i<capacity;i+=4){
    const q=selected.slice(i,i+4).map(p=>p.id);
-   matches.push({id:'r'+number+'c'+(i/4+1),court:i/4+1,teams:[q.slice(0,2),q.slice(2)],version:1,status:'scheduled'});
+   matches.push({id:'r'+number+'c'+(i/4+1),court:i/4+1,teams:mode==='mexicano'?[[q[0],q[2]],[q[1],q[3]]]:[q.slice(0,2),q.slice(2)],version:1,status:mode==='mexicano'?'playing':'scheduled'});
   }
   const round={number,startedAt:now,matches,resting:ordered.slice(capacity).map(p=>p.id),eligible:ready.map(p=>p.id)};
   allocateRound(players,round,now);return round;
@@ -23,8 +29,10 @@ export function schedule(players:Player[],courts:number,history:Round[],seed:str
  for(const r of history)for(const m of r.matches){for(const t of m.teams){const key=pair(t[0],t[1]);partners.set(key,(partners.get(key)||0)+1);}for(const a of m.teams[0])for(const b of m.teams[1]){const key=pair(a,b);opponents.set(key,(opponents.get(key)||0)+1);}}
  // In one skill dimension, adjacent sorted groups minimise total within-group squared spread.
  selected.sort((a,b)=>a.skill-b.skill||tie.get(a.id)!-tie.get(b.id)!);
- const matches:Match[]=mode==='jumble'?mixPlayers(selected,partners,opponents,rng,number):[];
- for(let i=0;mode!=='jumble'&&i<selected.length;i+=4){
+ const rotation=mode==='americano'&&selected.length===ready.length&&history.every(r=>r.eligible.length===ready.length&&ready.every(p=>r.eligible.includes(p.id))&&!r.resting.length);
+ const mixed=mode==='jumble'||mode==='americano';
+ const matches:Match[]=rotation?americanoRotation(ready,seed,number,opponents):mixed?mixPlayers(selected,partners,opponents,rng,number):[];
+ for(let i=0;!mixed&&i<selected.length;i+=4){
   const q=selected.slice(i,i+4);
   const options=[[[0,1],[2,3]],[[0,2],[1,3]],[[0,3],[1,2]]].map(indices=>{
    const teams=indices.map(t=>t.map(j=>q[j])) as [Player[],Player[]];
@@ -42,6 +50,24 @@ export function schedule(players:Player[],courts:number,history:Round[],seed:str
 export function allocateRound(players:Player[],round:Round,now:number){
  const selected=new Set(round.matches.flatMap(m=>m.teams.flat())),eligible=new Set(round.eligible);
  for(const p of players)if(eligible.has(p.id)){p.eligible++;p.credit+=selected.size/eligible.size;if(selected.has(p.id)){p.played++;p.credit--;p.consecutiveRests=0;p.lastPlayed=round.number;p.waitingSince=now;}else{p.rested++;p.consecutiveRests++;}}
+}
+
+// Circle rotation guarantees every partnership once per cycle with a full set of courts.
+function americanoRotation(ready:Player[],seed:string,number:number,opponents:Map<string,number>):Match[]{
+ const rng=random(seed+':partners');
+ const ids=ready.map(p=>({id:p.id,tie:rng()})).sort((a,b)=>a.tie-b.tie).map(p=>p.id);
+ const anchor=ids.pop()!,offset=(number-1)%ids.length;
+ const ring=[anchor,...ids.slice(offset),...ids.slice(0,offset)];
+ const pairs=ring.slice(0,ring.length/2).map((id,i)=>[id,ring[ring.length-1-i]]);
+ const matches:Match[]=[];
+ while(pairs.length){
+  const a=pairs.shift()!;
+  const repeats=(b:string[])=>a.reduce((n,x)=>n+b.reduce((sum,y)=>sum+(opponents.get(pair(x,y))??0),0),0);
+  pairs.sort((b,c)=>repeats(b)-repeats(c));
+  const court=matches.length+1;
+  matches.push({id:'r'+number+'c'+court,court,teams:[a,pairs.shift()!],status:'playing',version:1});
+ }
+ return matches;
 }
 
 function mixPlayers(players:Player[],partners:Map<string,number>,opponents:Map<string,number>,rng:()=>number,number:number):Match[]{

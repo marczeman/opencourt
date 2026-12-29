@@ -3,7 +3,7 @@ import type {Round,View} from './engine/types';
 const SITE_ORIGIN='https://open-court-play.marczeman.chatgpt.site';
 const graphemes=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
 export interface ScheduleDocument {
- title:string;code:string;joinUrl:string;stamp:string;revision:number;
+ americano?:boolean;title:string;code:string;joinUrl:string;stamp:string;revision:number;
  players:{number:number;name:string}[];courts:number[];
  rounds:{number:number;current:boolean;matches:Record<number,string>;resting:string}[];
 }
@@ -33,7 +33,7 @@ export function compactNumbers(values:number[]):string {
 }
 
 export function scheduleDocument(view:View,origin:string,now=new Date()):ScheduleDocument {
- if(view.mode!=='jumble')throw new Error('Schedule PDF export is available for Jumble doubles.');
+ if(view.mode!=='jumble'&&view.mode!=='americano')throw new Error('Schedule PDF export is available for Jumble doubles and Americano.');
  const numbers=new Map(view.players.map((p,i)=>[p.id,i+1]));
  const number=(id:string)=>{const n=numbers.get(id);if(!n)throw new Error('The roster changed. Refresh the session and export again.');return n;};
  // A started round wins over any stale planned copy. Never regenerate pairings for export.
@@ -44,7 +44,7 @@ export function scheduleDocument(view:View,origin:string,now=new Date()):Schedul
  if(!rounds.length)throw new Error('There are no scheduled rounds to export yet.');
  const current=view.status==='live'?view.rounds.at(-1)?.number:undefined;
  return {
-  title:view.title,code:view.code,joinUrl:sessionJoinUrl(view.code,origin),revision:view.revision,
+  americano:view.mode==='americano',title:view.title,code:view.code,joinUrl:sessionJoinUrl(view.code,origin),revision:view.revision,
   stamp:new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short'}).format(now),
   players:view.players.map((p,i)=>({number:i+1,name:p.name})),
   courts:[...new Set(rounds.flatMap(r=>r.matches.map(m=>m.court)))].sort((a,b)=>a-b),
@@ -71,7 +71,7 @@ function candidate(doc:ScheduleDocument,measure:TextMeasure,width:number,height:
  const margin=24,usable=width-margin*2,items:PrintItem[]=[],qr={x:width-margin-86,y:22,size:86};
  const text=(value:string,x:number,y:number,size:number,bold=false,color='#203b31')=>items.push({kind:'text',text:value,x,y,size,bold,color});
  const rect=(x:number,y:number,w:number,h:number,fill:string,stroke?:string)=>items.push({kind:'rect',x,y,width:w,height:h,fill,stroke});
- text('OPEN COURT     /     JUMBLE DOUBLES',margin,35,10,true,'#486244');
+ text(doc.americano?'OPEN COURT     /     AMERICANO':'OPEN COURT     /     JUMBLE DOUBLES',margin,35,10,true,'#486244');
  const titleLines=wrapPrintText(doc.title,usable-115,22,measure,true);
  titleLines.forEach((line,i)=>text(line,margin,62+i*25,22,true));
  const headerEnd=97+(titleLines.length-1)*25+17;

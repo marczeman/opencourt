@@ -1,3 +1,4 @@
+import {pointsMode} from '../src/engine/points';
 import {displayView} from '../src/engine/display';
 import {applyAction,AppError,cleanTitle,cleanName,makePlayer,publicView,settings,rankingMethod,leaderboardFields,leaderboardVisibility,leaderboardLimit,playOptions,normaliseSession} from '../src/engine/session';
 import {defaultSessionName} from '../src/engine/session-name';
@@ -31,11 +32,12 @@ export async function api(request:Request,env:{DB:Database}):Promise<Response>{
   if(path==='/api/sessions'&&request.method==='POST'){
    const options=playOptions(body as Action),config={...settings(body as Action),...options,ranking:rankingMethod(body.ranking,options.mode),leaderboardVisibility:leaderboardVisibility(options.recordScores?(body.leaderboardVisibility??'top_half'):'off'),leaderboardLimit:leaderboardLimit(body.leaderboardLimit??8)},title=cleanTitle(body.title||defaultSessionName()),now=Date.now(),recovery=token();
    const fields=leaderboardFields(body.leaderboardFields,config.leaderboardVisibility);
+   if(pointsMode(options.mode))fields.strength=false;
    const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM sessions WHERE created_at > ? AND json_extract(state, '$.host') = ?").bind(now-86400000,actor).first<{n:number}>();
    if((count?.n||0)>=20)throw new AppError('You can create up to 20 sessions a day.',429);
    if(body.roster&&!Array.isArray(body.roster))throw new AppError('Invalid roster.');
    const roster=body.roster||[];if(roster.length>199)throw new AppError('Use up to 200 players.');
-   const players=roster.map((p:any)=>({...makePlayer(p.name,config.ranking==='strength'?3:p.skill??3,1,now),unseeded:config.ranking==='strength'||p.skill==null||p.unseeded===true}));
+   const players=roster.map((p:any)=>({...makePlayer(p.name,pointsMode(options.mode)||config.ranking==='strength'?3:p.skill??3,1,now),unseeded:config.ranking==='strength'||p.skill==null||p.unseeded===true}));
    const hostName=cleanName(body.hostName);
    if(new Set(players.map((p:any)=>p.name.toLowerCase())).size!==players.length)throw new AppError('Use a different display name for each player.');
    const seed=String(body.seed||token().slice(0,12)).slice(0,80);

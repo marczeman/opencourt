@@ -24,6 +24,7 @@ export function PlayerSummary({view,player}:{view:Pick<View,'players'|'rounds'|'
    <span><b>{player.played}</b> played</span><span><b>{player.rested}</b> rested</span>
    {showRecord&&totals.some(Boolean)&&<span><b>{totals[0]}W · {totals[1]}L{totals[2]>0&&' · '+totals[2]+'D'}</b> confirmed</span>}
   </div>
+  {record?.totalPoints!==undefined&&<p><strong>{record.totalPoints} points</strong> {record.pointsFor} from games · {record.restCredit} from rests</p>}
   {partners.size>0&&<p><strong>Partners ({partners.size})</strong> {Array.from(partners,([id,n])=>name(id)+(n>1?' ×'+n:'')).join(', ')}</p>}
   {!games.length?<p>No games yet. Games will appear here as rounds start.</p>:
    <ol>{games.map(g=><li key={g.round}>

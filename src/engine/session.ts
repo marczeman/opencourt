@@ -1,4 +1,5 @@
 import type {Action,Player,Session,View,Scoring,LeaderboardVisibility,PlayMode} from './types';
+import {pointsMode,planned} from './points';
 import {schedule,recalculateSkills,allocateRound} from './scheduler';
 import {leaderboardView} from './leaderboard';
 import {analyse,prepareBalanced} from './balanced';
@@ -14,7 +15,18 @@ export function cleanTitle(value:unknown){
 }
 export function skillValue(value:unknown){const skill=Number(value);assert(Number.isFinite(skill)&&skill>=1&&skill<=6,'Choose a skill estimate between 1.0 and 6.0.');return skill;}
 export function makePlayer(name:unknown,skill:unknown,round:number,now:number,owner?:string):Player{return{id:crypto.randomUUID(),name:cleanName(name),owner,initialSkill:skillValue(skill),skill:skillValue(skill),status:'ready',joinedRound:round,played:0,rested:0,eligible:0,credit:0,consecutiveRests:0,lastPlayed:round-1,waitingSince:now};}
-export function settings(a:Action){const courts=Number(a.courts);assert(Number.isInteger(courts)&&courts>=1&&courts<=8,'Choose between 1 and 8 courts.');assert(['11','15','21','timed'].includes(String(a.scoring)),'Choose a scoring format.');return{courts,scoring:a.scoring as Scoring};}
+export function settings(a:Action,current?:Session){const courts=Number(a.courts);assert(Number.isInteger(courts)&&courts>=1&&courts<=8,'Choose between 1 and 8 courts.');
+ if(pointsMode((a.mode??current?.mode) as PlayMode)){
+  const scoring=a.scoring??current?.scoring??'fixed';
+  const fixedPoints=a.fixedPoints??current?.fixedPoints??16;
+  const restPoints=a.restPoints??current?.restPoints??9;
+  assert(scoring==='15'||scoring==='fixed','Choose fixed total points or first to 15.');
+  assert(typeof fixedPoints==='number'&&Number.isInteger(fixedPoints)&&fixedPoints>=4&&fixedPoints<=96&&fixedPoints%4===0,'Choose a multiple of four from 4 to 96.');
+  assert(typeof restPoints==='number'&&Number.isInteger(restPoints)&&restPoints>=0&&restPoints<=(scoring==='15'?15:fixedPoints),'Rest points must be between zero and the game limit.');
+  if(current?.rounds.length)assert(scoring===current.scoring&&fixedPoints===current.fixedPoints&&restPoints===current.restPoints,'Scoring and rest points are fixed once play starts.');
+  return {courts,scoring:scoring as Scoring,fixedPoints,restPoints};
+ }
+ assert(['11','15','21','timed'].includes(String(a.scoring)),'Choose a scoring format.');return{courts,scoring:a.scoring as Scoring};}
 export function rankingMethod(value:unknown,mode:PlayMode){
  if(value===undefined||value==='win_percentage')return 'win_percentage' as const;
  assert(mode==='auto_skill'&&value==='strength','Choose a valid leaderboard ranking for this mode.');
@@ -53,7 +65,7 @@ function syncStartingSkills(s:Session){
 }
 // Keep saved sessions compatible; previously started unscored rounds retain their policy.
 export function normaliseSession(original:Session):Session{
- const s=structuredClone(original);if(s.mode!=='jumble'&&s.mode!=='balanced'){s.mode='auto_skill';s.recordScores=true;}
+ const s=structuredClone(original);if(!pointsMode(s.mode)&&s.mode!=='jumble'&&s.mode!=='balanced'){s.mode='auto_skill';s.recordScores=true;}
  syncStartingSkills(s);
  s.hostName??=s.players.find(p=>p.owner===s.host)?.name??'';
  if(!s.cohosts){
@@ -68,13 +80,17 @@ export function normaliseSession(original:Session):Session{
  return s;
 }
 export function playOptions(a:Action,current?:Session):{mode:PlayMode;recordScores:boolean;totalRounds:number}{
- const requested=a.mode??current?.mode??'auto_skill',mode=requested==='gauntlet'?'auto_skill':requested;assert(mode==='auto_skill'||mode==='jumble'||mode==='balanced','Choose a play mode.');
- const recordScores=a.recordScores??(mode!=='jumble'?true:current?.recordScores??false);assert(typeof recordScores==='boolean','Choose whether to record scores.');assert(mode!=='balanced'||recordScores,'Balanced Jumble requires score recording.');assert(mode!=='auto_skill'||recordScores,'Auto Skill Match requires score recording.');
+ const requested=a.mode??current?.mode??'auto_skill',mode=requested==='gauntlet'?'auto_skill':requested;assert(mode==='auto_skill'||mode==='jumble'||mode==='balanced'||mode==='americano'||mode==='mexicano','Choose a play mode.');
+ const recordScores=a.recordScores??(mode!=='jumble'?true:current?.recordScores??false);assert(typeof recordScores==='boolean','Choose whether to record scores.');assert(!pointsMode(mode)||recordScores,'This format requires scores.');assert(mode!=='balanced'||recordScores,'Balanced Jumble requires score recording.');assert(mode!=='auto_skill'||recordScores,'Auto Skill Match requires score recording.');
  const totalRounds=Number(a.totalRounds??current?.totalRounds??(mode==='balanced'?12:8));assert(Number.isInteger(totalRounds)&&totalRounds>=1&&totalRounds<=50,'Choose between 1 and 50 scheduled rounds.');
  if(current?.rounds.length){assert(mode===(current.mode??'auto_skill'),'Choose the mode before starting the first round.');if(mode!=='auto_skill')assert(totalRounds>=current.rounds.length,'The schedule cannot remove rounds already started.');}
  return{mode,recordScores,totalRounds};
 }
-export function validateScore(value:unknown,format:Scoring):[number,number]{assert(Array.isArray(value)&&value.length===2,'Enter both scores.');const [a,b]=value;assert(Number.isInteger(a)&&Number.isInteger(b)&&a>=0&&b>=0&&a<=99&&b<=99,'Scores must be whole numbers from 0 to 99.');if(format!=='timed'){const target=Number(format),hi=Math.max(a,b),lo=Math.min(a,b);assert(hi>=target&&hi>lo,`Play to ${target}. Please enter a completed score with a winning team.`);}return[a,b];}
+export function validateScore(value:unknown,format:Scoring,fixedPoints=16,points=false):[number,number]{assert(Array.isArray(value)&&value.length===2,'Enter both scores.');const [a,b]=value;assert(Number.isInteger(a)&&Number.isInteger(b)&&a>=0&&b>=0&&a<=99&&b<=99,'Scores must be whole numbers from 0 to 99.');if(format==='fixed'){
+ assert(a+b===fixedPoints,'The team scores must add up to '+fixedPoints+'.');
+ }else if(points){
+ assert(Math.max(a,b)===15&&a!==b,'One team must reach 15 and the other must score less than 15.');
+ }else if(format!=='timed'){const target=Number(format),hi=Math.max(a,b),lo=Math.min(a,b);assert(hi>=target&&hi>lo,`Play to ${target}. Please enter a completed score with a winning team.`);}return[a,b];}
 export function publicView(original:Session,actor:string,revision:number):View {
  const s=normaliseSession(original),manager=isManager(s,actor),isOwner=s.host===actor;
  const{host,recoveryHash,players,cohosts,balance,...rest}=s;
@@ -90,7 +106,7 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
  const finishRound=()=>{const round=s.rounds.at(-1);if(!round)return;
   if(round.recordScores===false){for(const m of round.matches)if(m.status==='playing'){m.status='completed';m.version++;}}
   else{assert(round.matches.every(m=>m.status==='void'||(m.score&&['pending','confirmed'].includes(m.status))),'Save a score for every match, or have a host void an unfinished game.',409);for(const m of round.matches)if(m.status==='pending'){m.status='confirmed';m.confirmedBy=actor;m.version++;}audit('validated',`Round ${round.number} results validated`);}
-  if(s.mode!=='balanced')recalculateSkills(s.players,s.rounds);
+  if(!pointsMode(s.mode)&&s.mode!=='balanced')recalculateSkills(s.players,s.rounds);
  };
  if(a.type==='join'){throw new AppError('Open the session link to view and enter scores. Ask a host to add you to the playing roster.',403);
  }else if(a.type==='revokeCohost'){
@@ -98,7 +114,7 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
  }else if(a.type==='organiserName'){
   hostOnly();const name=cleanName(a.name);if(s.host===actor)s.hostName=name;else s.cohosts!.find(c=>c.actor===actor)!.name=name;audit('organiserName',`${s.host===actor?'Host':'Co-host'} display name updated to ${name}`);
  }else if(a.type==='addPlayer'){
-  hostOnly();active();assert(s.players.length<200,'This session has reached its 200-player limit.');const equal=s.mode==='auto_skill'&&s.ranking==='strength';const p=makePlayer(a.name,equal?3:a.skill,s.rounds.length+1,now);assert(!s.players.some(x=>x.name.toLowerCase()===p.name.toLowerCase()),'That name is already on the roster.');p.unseeded=equal||a.unseeded===true;s.players.push(p);
+  hostOnly();active();assert(s.players.length<200,'This session has reached its 200-player limit.');const equal=pointsMode(s.mode)||s.mode==='auto_skill'&&s.ranking==='strength';const p=makePlayer(a.name,equal?3:a.skill,s.rounds.length+1,now);assert(!s.players.some(x=>x.name.toLowerCase()===p.name.toLowerCase()),'That name is already on the roster.');p.unseeded=equal||a.unseeded===true;s.players.push(p);
  }else if(a.type==='renamePlayer'){
   hostOnly();
   const p=s.players.find(x=>x.id===a.playerId);
@@ -120,14 +136,16 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
   hostOnly();
   if(a.ranking!==undefined)s.ranking=rankingMethod(a.ranking,s.mode??'auto_skill');
   syncStartingSkills(s);
-  const visibility=leaderboardVisibility(a.visibility),limit=leaderboardLimit(a.limit??s.leaderboardLimit??8);assert(s.recordScores!==false||visibility==='off','Turn on score recording before enabling the leaderboard.');s.leaderboardFields=leaderboardFields(a.fields===undefined?s.leaderboardFields:a.fields,visibility);s.leaderboardVisibility=visibility;s.leaderboardLimit=limit;audit('leaderboardVisibility','Leaderboard settings updated');
+  const visibility=leaderboardVisibility(a.visibility),limit=leaderboardLimit(a.limit??s.leaderboardLimit??8);assert(s.recordScores!==false||visibility==='off','Turn on score recording before enabling the leaderboard.');s.leaderboardFields=leaderboardFields(a.fields===undefined?s.leaderboardFields:a.fields,visibility);if(pointsMode(s.mode))s.leaderboardFields.strength=false;s.leaderboardVisibility=visibility;s.leaderboardLimit=limit;audit('leaderboardVisibility','Leaderboard settings updated');
  }else if(a.type==='renameSession'){
   hostOnly();s.title=cleanTitle(a.title);audit('renameSession','Session name updated');
  }else if(a.type==='settings'){
   hostOnly();active();
-  const opts={...settings(a),...playOptions(a,s)};
+  const opts={...settings(a,s),...playOptions(a,s)};
   const changed=s.courts!==opts.courts||s.scoring!==opts.scoring||s.mode!==opts.mode||s.recordScores!==opts.recordScores||s.totalRounds!==opts.totalRounds;
   Object.assign(s,opts);
+  if(!pointsMode(s.mode)){delete s.fixedPoints;delete s.restPoints;}
+  else s.leaderboardFields={...s.leaderboardFields,record:s.leaderboardFields?.record??true,strength:false};
   if(s.mode!=='auto_skill')delete s.ranking;
   syncStartingSkills(s);
   if(s.recordScores===false){s.leaderboardVisibility='off';s.leaderboardFields=leaderboardFields(s.leaderboardFields,'off');}
@@ -136,23 +154,24 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
   audit('settings','Session settings updated');
  }else if(a.type==='round'){
   hostOnly();active();assert(s.rounds.length<300,'This session has reached its 300-round limit. Please start a new session.');finishRound();
-  if(s.mode==='balanced'||s.mode==='jumble'){
+  if(pointsMode(s.mode))assert(s.rounds.length<(s.totalRounds??8),'Extend the session in Settings to play more rounds.');
+  if(s.mode==='balanced'||planned(s.mode)){
    if(s.mode==='balanced'&&(s.rounds.length||!s.upcomingRounds?.length))prepareBalanced(s,now);
    assert(s.upcomingRounds?.length,'No future round is ready. Add four ready players or extend the schedule in Settings.');
    const next=s.upcomingRounds.shift()!;next.startedAt=now;next.matches.forEach(m=>{m.status='playing';});allocateRound(s.players,next,now);s.rounds.push(next);
-  }else s.rounds.push({...schedule(s.players,s.courts,s.rounds,s.seed,now),scoring:s.scoring,recordScores:s.recordScores!==false});
+  }else s.rounds.push({...schedule(s.players,s.courts,s.rounds,s.seed,now,s.mode,s.restPoints),scoring:s.scoring,recordScores:s.recordScores!==false});
   s.status='live';audit('round',`Round ${s.rounds.length} started`);
  }else if(['submit','confirm','dispute','override','void'].includes(a.type)){
   const r=s.rounds.find(r=>r.matches.some(m=>m.id===a.matchId)),m=r?.matches.find(m=>m.id===a.matchId);assert(m&&r,'Match not found.',404);const current=r.number===s.rounds.length&&s.status!=='ended';assert(host||current,'Only the host or a co-host can edit previous rounds.',403);assert(r.recordScores!==false,'Score recording is turned off for this round.');assert(a.matchVersion===m.version,'This result has changed. Review the latest score and try again.',409);
   if(a.type==='submit'){
-   assert(current,'Use a host correction for a previous round.',403);assert(m.status!=='void','Only a host can restore a voided match.',403);m.score=validateScore(a.score,r.scoring||s.scoring);m.submittedBy=actor;delete m.submittedTeam;delete m.confirmedBy;delete m.note;m.status='pending';
+   assert(current,'Use a host correction for a previous round.',403);assert(m.status!=='void','Only a host can restore a voided match.',403);m.score=validateScore(a.score,r.scoring||s.scoring,s.fixedPoints,pointsMode(s.mode));m.submittedBy=actor;delete m.submittedTeam;delete m.confirmedBy;delete m.note;m.status='pending';
   }else if(a.type==='confirm'||a.type==='dispute'){
    throw new AppError('Hosts validate saved scores by advancing or ending the round. Correct the score directly if needed.',403);
   }else{
    hostOnly();const note=String(a.note||'').trim();assert(note.length>=3&&note.length<=200,'Add a short reason for the host correction.');m.note=note;
-   if(a.type==='override'){m.score=validateScore(a.score,r.scoring||s.scoring);m.status='confirmed';m.confirmedBy=actor;}else{m.status='void';m.score=undefined;}
+   if(a.type==='override'){m.score=validateScore(a.score,r.scoring||s.scoring,s.fixedPoints,pointsMode(s.mode));m.status='confirmed';m.confirmedBy=actor;}else{m.status='void';m.score=undefined;}
   }
-  m.version++;audit(a.type,`Round ${r.number}, court ${m.court}${m.score?`: ${m.score.join('–')}`:''}${m.note?` · ${m.note}`:''}`);if(s.mode!=='balanced')recalculateSkills(s.players,s.rounds);
+  m.version++;audit(a.type,`Round ${r.number}, court ${m.court}${m.score?`: ${m.score.join('–')}`:''}${m.note?` · ${m.note}`:''}`);if(!pointsMode(s.mode)&&s.mode!=='balanced')recalculateSkills(s.players,s.rounds);
  }else if(a.type==='end'){
   hostOnly();active();finishRound();s.status='ended';s.upcomingRounds=[];audit('ended','Session ended');
  }else throw new AppError('Unknown action.');
