@@ -20,11 +20,16 @@ export function rankingMethod(value:unknown,mode:PlayMode){
  assert(mode==='auto_skill'&&value==='strength','Choose a valid leaderboard ranking for this mode.');
  return 'strength' as const;
 }
-export function leaderboardVisibility(value:unknown):LeaderboardVisibility{assert(['full','top_half','top_n','none','off'].includes(String(value)),'Choose a leaderboard visibility.');return value as LeaderboardVisibility;}
+export function leaderboardVisibility(value:unknown):LeaderboardVisibility{assert(['full','full_blur','top_half','top_n','none','off'].includes(String(value)),'Choose a leaderboard visibility.');return value as LeaderboardVisibility;}
 export function leaderboardFields(value:unknown,visibility:LeaderboardVisibility){
- if(value===undefined)return {record:true,strength:false};
+ if(value===undefined)value={record:true,strength:false};
  assert(value&&typeof value==='object'&&'record' in value&&typeof value.record==='boolean'&&'strength' in value&&typeof value.strength==='boolean','Choose which leaderboard details to show.');
- return {record:value.record,strength:visibility==='top_n'&&value.strength};
+ const fields={record:value.record,strength:visibility==='top_n'&&value.strength};
+ if(visibility!=='full_blur')return fields;
+ const blur='blur' in value?value.blur:{top:3,bottom:3};
+ const valid=(n:unknown):n is number=>typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<=200;
+ assert(blur&&typeof blur==='object'&&'top' in blur&&'bottom' in blur&&valid(blur.top)&&valid(blur.bottom)&&blur.top+blur.bottom>0,'Choose 0 to 200 rows at each end and blur at least one row.');
+ return {...fields,blur:{top:blur.top,bottom:blur.bottom}};
 }
 export function leaderboardLimit(value:unknown):number{assert(typeof value==='number'&&Number.isInteger(value)&&value>=1&&value<=200,'Choose a whole number of players from 1 to 200.');return value;}
 export const isManager=(s:Session,actor:string)=>s.host===actor||!!s.cohosts?.some(c=>c.actor===actor);

@@ -55,6 +55,15 @@ function rankedSubset(session:Session,isHost:boolean):LeaderboardView|null{
  if(!isHost&&visibility==='none')return null;
  const all=calculateLeaderboard(session);
  if(isHost||visibility==='full')return{entries:all,hasResults:all.length>0,cutoffTied:false};
+ if(visibility==='full_blur'){
+  // Send only visible rows and counts. Never identify a hidden player by their position.
+  const counts=session.leaderboardFields?.blur??{top:3,bottom:3};
+  let first=Math.min(counts.top,all.length),end=Math.max(0,all.length-counts.bottom);
+  while(first>0&&first<all.length&&all[first-1].rank===all[first].rank)first++;
+  while(end>0&&end<all.length&&all[end-1].rank===all[end].rank)end--;
+  end=Math.max(first,end);
+  return {entries:all.slice(first,end),blur:{top:first,bottom:all.length-end},hasResults:all.length>0,cutoffTied:false};
+ }
  const limit=visibility==='top_n'?Math.min(session.leaderboardLimit??8,all.length):Math.ceil(all.length/2),groupEnds=new Map<number,number>();
  all.forEach((row,i)=>groupEnds.set(row.rank,i+1));
  // Never split a shared rank alphabetically or reveal rows beyond the host's limit.

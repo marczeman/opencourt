@@ -373,3 +373,32 @@ test('court display can start hidden without hiding participant results',async()
   assert.ok((await d.read(d.guest)).leaderboard);
  }finally{d.DB.raw.close();}
 });
+
+test('full leaderboard blur withholds ranked data on display and player views, with host reveal',async()=>{
+ const d=await setup(12,{courts:3,leaderboardVisibility:'full_blur'});
+ try{
+  assert.deepEqual(d.view.leaderboardFields.blur,{top:3,bottom:3});
+  await d.act({type:'round'});
+  for(const m of d.view.rounds[0].matches)await d.act({type:'override',matchId:m.id,matchVersion:m.version,score:[11,m.court],note:'Recorded'});
+  const original=d.view.leaderboard.entries;
+  assert.equal(original.length,12);
+  const publicBoard=async()=> (await d.read(d.guest)).leaderboard;
+  const display=async()=> (await d.call(d.host,d.path+'/display')).display.board;
+  const board=await publicBoard();
+  assert.deepEqual(board.entries,original.slice(4,8));
+  assert.deepEqual(await display(),board);
+  const change=(top:number,bottom:number)=>({type:'leaderboardVisibility',visibility:'full_blur',fields:{record:false,strength:false,blur:{top,bottom}}});
+  assert.equal((await d.act(change(2,0),d.guest)).status,403);
+  for(const counts of [[-1,2],[1,201],[0,0],[1.2,3]])assert.equal((await d.act(change(counts[0],counts[1]))).status,400);
+  assert.equal((await d.act(change(2,0))).status,200);
+  const updated=await publicBoard();
+  assert.equal(updated.entries.length,10);
+  assert.equal(updated.entries[0].wins,undefined);
+  assert.deepEqual(await display(),updated);
+  await d.act({type:'end'});
+  await d.act({type:'leaderboardVisibility',visibility:'full'});
+  assert.equal((await display()).entries.length,12);
+  assert.equal((await publicBoard()).blur,undefined);
+  assert.deepEqual(d.view.leaderboard.entries,original);
+ }finally{d.DB.raw.close();}
+});

@@ -24,6 +24,9 @@ The engine in `src/engine/balanced.ts` uses exact random expectations through 24
 
 ## Public leaderboard details
 
+Choose **Full leaderboard with blur** in setup, Results or Settings to hide the first and last rows on both player screens and the public court display. Each end defaults to three. Set either end to zero to leave it visible. In an existing session, use **Apply blur** to save both counts together. Choosing **Full leaderboard** reveals all positions. Hosts and co-hosts retain their own full standings. The server withholds hidden leaderboard entries, including complete tied groups at the boundaries. Overlapping ranges hide the entire board. Individual game results and match histories remain available, so players can still calculate standings themselves.
+
+
 Hosts and co-hosts can choose whether the participant leaderboard and court display show win–loss records. Records default to visible and include draws for timed matches. Estimated strength is opt-in for Top N only and resets when leaving that visibility. The server filters tied groups and the rank cutoff before attaching estimates. The public roster and court-time table remain free of estimates. Hosts retain full records. These presentation settings do not affect rankings or hide individual match scores.
 
 ## Courtside display and corrections

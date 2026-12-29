@@ -95,3 +95,23 @@ test('strength ranks by displayed hundredths, then win percentage and average ma
  assert.equal(calculateLeaderboard(s)[0].playerId,'a');
  assert.throws(()=>applyAction({...s,mode:'jumble'},'host',{type:'leaderboardVisibility',visibility:'full',ranking:'strength'},1200));
 });
+
+test('blur masks whole tied groups, never duplicates overlapping rows and supports a single end',()=>{
+ const s=fixture([game('ab','cd',[15,5]),game('ef','gh',[15,10])]);
+ s.leaderboardVisibility='full_blur';
+ function board(top:number,bottom:number){
+  s.leaderboardFields={record:true,strength:false,blur:{top,bottom}};
+  return leaderboardView(s,false)!;
+ }
+ const middle=board(1,1);
+ assert.deepEqual(middle.blur,{top:2,bottom:2});
+ assert.deepEqual(middle.entries.map(r=>[r.playerId,r.rank]),[['e',3],['f',3],['g',5],['h',5]]);
+ assert.equal(board(0,3).entries.length,4);
+ assert.equal(board(3,0).entries.length,4);
+ const overlap=board(7,6);
+ assert.equal(overlap.entries.length,0);
+ assert.equal(overlap.blur!.top+overlap.blur!.bottom,8);
+ assert.ok(overlap.hasResults);
+ assert.equal(leaderboardView(s,true)?.entries.length,8);
+ assert.equal(leaderboardView(s,true)?.blur,undefined);
+});

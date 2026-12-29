@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {Check,Maximize,Minimize,Pause,Trophy,WifiOff} from 'lucide-react';
-import {LeaderDetails} from './leaderboard';
+import {BlurredRow,leaderboardRows,LeaderDetails} from './leaderboard';
 import {QRCodeSVG} from 'qrcode.react';
 import {resultLabel,winningTeam,type DisplayView} from './engine/display';
 import type {Match} from './engine/types';
@@ -97,7 +97,8 @@ export function CourtDisplay({data,offline=false,onExit}:{data:DisplayView;offli
  const names=new Map(data.players.map(p=>[p.id,p.name]));
  const name=(id:string)=>names.get(id)??'Player';
  const ended=status==='ended',reset=String(round?.number);
- const scope=data.visibility==='top_half'?'Top half only':data.visibility==='top_n'?'Top '+data.limit+' only':'Full standings';
+ const rows=board?leaderboardRows(board):[];
+ const scope=board?.blur?'Blurred standings':data.visibility==='top_half'?'Top half only':data.visibility==='top_n'?'Top '+data.limit+' only':'Full standings';
  return <main className="court-display">
   <header className="display-header">
    <div className="display-title">
@@ -121,8 +122,8 @@ export function CourtDisplay({data,offline=false,onExit}:{data:DisplayView;offli
    </section>
    {board&&<section className="display-ranking">
     <div className="display-heading"><h2><Trophy size={24}/>Leaderboard</h2><span>{scope}</span></div>
-    {board.entries.length?<><div className="display-rank display-labels"><span>#</span><span>Player</span><span>Win %</span><span>Avg ±</span></div>
-     <Pages reset={reset}>{board.entries.map(row=>
+    {rows.length?<><div className="display-rank display-labels"><span>#</span><span>Player</span><span>Win %</span><span>Avg ±</span></div>
+     <Pages reset={reset}>{rows.map((row,index)=>row===null?<div className="display-rank blur-row" key={'hidden-'+index}><BlurredRow position={index+1}/></div>:
       <div className="display-rank" key={row.playerId}><b>{row.rank}</b><strong>{name(row.playerId)}{(row.wins!==undefined||row.estimate!==undefined)&&<small className="display-record"><LeaderDetails row={row} estimate={row.estimate}/></small>}</strong><b>{Number(row.winPercentage.toFixed(1))}%</b><span>{row.averagePointDifference>0?'+':''}{row.averagePointDifference.toFixed(2)}</span></div>)}</Pages>
     </>:<div className="display-empty">{board.hasResults?'Leaders will appear when the tie at the cutoff is resolved.':'Waiting for the first confirmed scores.'}</div>}
     <div className="display-foot">Ranked by {board.ranking==='strength'?'estimated strength':'win percentage'} · Confirmed games only{board.cutoffTied?' · Ties across the limit are hidden':''}</div>

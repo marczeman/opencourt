@@ -2,11 +2,12 @@ export type Availability='ready'|'break'|'left';
 export type Scoring='11'|'15'|'21'|'timed';
 export type PlayMode='auto_skill'|'jumble'|'balanced';
 export type Ranking='win_percentage'|'strength';
-export type LeaderboardVisibility='full'|'top_half'|'top_n'|'none'|'off';
+export type LeaderboardVisibility='full_blur'|'full'|'top_half'|'top_n'|'none'|'off';
 export interface LeaderboardEntry {playerId:string;rank:number;games:number;wins:number;losses:number;draws:number;pointsFor:number;pointsAgainst:number;winPercentage:number;averagePointDifference:number}
-export type LeaderboardFields={record:boolean;strength:boolean};
+export type BlurCounts={top:number;bottom:number};
+export type LeaderboardFields={blur?:BlurCounts;record:boolean;strength:boolean};
 export type VisibleEntry=Omit<LeaderboardEntry,'wins'|'losses'|'draws'>&{wins?:number;losses?:number;draws?:number;estimate?:number};
-export interface LeaderboardView {ranking?:Ranking;entries:VisibleEntry[];hasResults:boolean;cutoffTied:boolean}
+export interface LeaderboardView {blur?:BlurCounts;ranking?:Ranking;entries:VisibleEntry[];hasResults:boolean;cutoffTied:boolean}
 export interface Player {id:string;name:string;owner?:string;claimHash?:string;claimRole?:'cohost';cohost?:boolean;unseeded?:boolean;savedStartingSkill?:number;initialSkill:number;skill:number;status:Availability;joinedRound:number;played:number;rested:number;eligible:number;credit:number;consecutiveRests:number;lastPlayed:number;waitingSince:number}
 export interface Match {id:string;court:number;teams:[string[],string[]];status:'scheduled'|'playing'|'pending'|'disputed'|'confirmed'|'completed'|'void';score?:[number,number];submittedBy?:string;submittedTeam?:number;confirmedBy?:string;version:number;note?:string}
 export interface Round {ratingModel?:'responsive';number:number;startedAt:number;scoring?:Scoring;recordScores?:boolean;matches:Match[];resting:string[];eligible:string[]}
