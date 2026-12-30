@@ -3,6 +3,7 @@ import {Check,Maximize,Minimize,Pause,Trophy,WifiOff} from 'lucide-react';
 import {BlurredRow,leaderboardRows,LeaderDetails} from './leaderboard';
 import {Pages} from './display-pages';
 import {PodiumShow} from './podium';
+import {usePodiumEffects} from './podium-effects';
 import {QRCodeSVG} from 'qrcode.react';
 import {resultLabel,winningTeam,type DisplayView} from './engine/display';
 import type {Match} from './engine/types';
@@ -46,6 +47,7 @@ export function PublicDisplay({code,api}:{code:string;api:(path:string,body?:unk
 }
 
 export function CourtDisplay({data,offline=false,onExit}:{data:DisplayView;offline?:boolean;onExit?:()=>void}){
+ const effects=usePodiumEffects();
  const [full,setFull]=useState(!!document.fullscreenElement),[fullError,setFullError]=useState(false);
  useEffect(()=>{
   const update=()=>setFull(!!document.fullscreenElement);
@@ -71,9 +73,10 @@ export function CourtDisplay({data,offline=false,onExit}:{data:DisplayView;offli
    {onExit?<button onClick={()=>{if(document.fullscreenElement)void document.exitFullscreen();onExit();}}>Exit sample</button>:
     !data.podium&&<div className="display-join"><div>Scan to join<strong>{code}</strong></div>
      <QRCodeSVG value={location.origin+'/?join='+code} size={88} marginSize={4} title="Join the session"/></div>}
+   {data.visibility!=='off'&&effects.controls}
    {document.fullscreenEnabled&&!fullError&&<button className="display-expand" aria-label={full?'Exit full screen':'Full screen'} title={full?'Exit full screen':'Full screen'} onClick={toggleFull}>{full?<Minimize/>:<Maximize/>}</button>}
   </header>
-  {data.podium?<PodiumShow key={data.podium.at} podium={data.podium} name={name}/>:<div className={'display-content'+(!board?' courts-only':'')}>
+  {data.podium?<PodiumShow key={data.podium.at} podium={data.podium} name={name} motion={effects.motion} sound={effects.sound}/>:<div className={'display-content'+(!board?' courts-only':'')}>
    <section className="display-round">
     <div className="display-heading"><h2>{round?(ended?'Last round · ':'Round ')+round.number:'Waiting to start'}{round&&data.total&&!ended&&<small> of {data.total}</small>}</h2>
      <span>{round?round.matches.length+(round.matches.length===1?' court':' courts'):data.ready+' ready'}</span>

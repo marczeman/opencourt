@@ -61,7 +61,7 @@ export function podiumGroups(entries:Podium['entries'],ranks=podiumRanks(entries
 }
 
 // Allow the display's three-second poll to catch the opening before bronze.
-export function revealTime(index:number){return 4700+index*3200;}
+export function revealTime(index:number){return 4700+index*4600;}
 
 export function winningTeam(match:Pick<Match,'status'|'score'>){
  const {status,score}=match;

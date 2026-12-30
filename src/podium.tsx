@@ -1,5 +1,7 @@
-import {useEffect,useState,type CSSProperties} from 'react';
-import {Trophy,LockKeyhole,EyeOff} from 'lucide-react';
+import {useEffect,useState,useRef} from 'react';
+import {Trophy,EyeOff} from 'lucide-react';
+import {Confetti} from './podium-effects';
+import {playAward} from './podium-audio';
 import {Pages} from './display-pages';
 import {podiumGroups,revealTime,type Podium} from './engine/display';
 import './podium.css';
@@ -19,7 +21,8 @@ function useReveal(podium:Podium,count:number){
   document.addEventListener('visibilitychange',tick);
   return()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',tick);};
  },[count,origin,revealed,elapsed,podium.step]);
- return {revealed,celebrate:revealed===count&&(podium.step!==undefined?podium.elapsed<5000:elapsed<revealTime(count-1)+1200)};
+ const age=podium.step!==undefined?podium.elapsed:elapsed-revealTime(revealed-1);
+ return {revealed,fresh:revealed>0&&age<(podium.step!==undefined?4200:900)};
 }
 
 function Laurel({rank}:{rank:number}){
@@ -56,37 +59,55 @@ function Winners({group,name,points}:{group:Group;name:(id:string)=>string;point
  </div>;
 }
 
-function Confetti(){
- return <div className="podium-confetti" aria-hidden="true">{Array.from({length:88},(_,i)=>
-  <i key={i} style={{left:(i*47%100)+'%',animationDelay:(i*17%31)/20+'s',animationDuration:(2.4+i%8*.23)+'s','--drift':(i%2?1:-1)*(4+i%12)+'vw'} as CSSProperties}/>
- )}</div>;
-}
-
-export function PodiumShow({podium,name}:{podium:Podium;name:(id:string)=>string}){
+export function PodiumShow({podium,name,motion,sound}:{podium:Podium;name:(id:string)=>string;motion:boolean;sound:AudioContext|null}){
  const groups=podiumGroups(podium.entries,podium.ranks);
- const {revealed,celebrate}=useReveal(podium,groups.length);
+ const {revealed,fresh}=useReveal(podium,groups.length);
  const remaining=podium.entries.filter(p=>p.rank>3);
  const next=groups[revealed];
  const manual=podium.step!==undefined;
- const current=manual&&next&&revealed>0?groups[revealed-1]:null;
+ const rank=groups[revealed-1]?.rank;
+ const [finished,setFinished]=useState(0);
+ const [congratulated,setCongratulated]=useState(false);
+ const active=fresh&&finished!==revealed&&!document.hidden;
+ // Match the physical centres of the flex columns, including skipped places.
+ const order=[2,1,3].filter(place=>podium.ranks.includes(place));
+ const center=rank ? .5+(order.indexOf(rank)-(order.length-1)/2)*.3076:.5;
+ const played=useRef(0);
+ useEffect(()=>{
+  if(!active)return;
+  const timer=setTimeout(()=>setFinished(revealed),5200);
+  const title=setTimeout(()=>{if(rank===1)setCongratulated(true);},2100);
+  return()=>{clearTimeout(timer);clearTimeout(title);};
+ },[active,rank,revealed]);
+ useEffect(()=>{
+  if(!active||played.current===revealed)return;
+  played.current=revealed;
+  if(!sound||sound.state!=='running')return;
+  const stop=playAward(sound,rank);
+  const hide=()=>{if(document.hidden)stop();};
+  document.addEventListener('visibilitychange',hide);
+  return()=>{document.removeEventListener('visibilitychange',hide);stop();};
+ },[active,rank,revealed,sound]);
+ const finale=rank===1&&(!active||congratulated);
  const metric=podium.points?'Points':'Win %';
  const ranking=podium.byStrength?'estimated strength':podium.points?'total points':'win percentage';
  return <div className="podium-layout">
-  <section className="podium-stage" aria-label="Final podium">
+  <section className={'podium-stage '+(motion?'motion-on':'motion-off')} aria-label="Final podium">
    <div className="podium-light" aria-hidden="true"/>
+   <div className="award-spot" aria-hidden="true" style={{left:(center-.22)*100+'%',opacity:rank ? .8 : 0}}/>
    <div className="podium-floor" aria-hidden="true"/>
-   <div className="podium-announcement" key={revealed}>
-    <p>{next&&!current?'Up next':'Final podium'}</p>
-    <h2>{current?labels[current.rank]:next?labels[next.rank]:'Congratulations!'}</h2>
-    {next&&!manual&&<div className="podium-timer" style={{animationDuration:(revealed?3200:Math.max(0,revealTime(0)-podium.elapsed))+'ms'}}/>}
+   <div className="podium-announcement" key={revealed+'-'+finale}>
+    <p>{rank?'Final podium':'Up next'}</p>
+    <h2>{finale?'Congratulations!':labels[rank??next.rank]}</h2>
+    {next&&!manual&&<div className="podium-timer" style={{animationDuration:(revealed?revealTime(1)-revealTime(0):Math.max(0,revealTime(0)-podium.elapsed))+'ms'}}/>}
    </div>
    <div className="podium-steps" aria-live="polite">
-    {groups.map((group,i)=><div key={group.rank} className={'podium-place medal-'+group.rank+(i<revealed?' awarded':' waiting')} aria-label={labels[group.rank]}>
-     {i<revealed?<Winners group={group} name={name} points={podium.points}/>:<LockKeyhole aria-label="Awaiting reveal" className="podium-lock"/>}
+    {groups.map((group,i)=><div key={group.rank} className={'podium-place medal-'+group.rank+(i<revealed?' awarded':' waiting')+(active&&rank===group.rank?' presenting':'')} aria-label={labels[group.rank]}>
+     {i<revealed&&<Winners group={group} name={name} points={podium.points}/>}
      <div className="podium-block"><Laurel rank={group.rank}/></div>
     </div>)}
    </div>
-   {celebrate&&<Confetti/>}
+   {active&&motion&&<Confetti key={revealed} rank={rank} center={center}/>}
   </section>
   {(remaining.length>0||podium.hidden>0)&&<aside className="podium-side">
    <h2>Final standings</h2>

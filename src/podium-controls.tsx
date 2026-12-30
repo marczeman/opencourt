@@ -61,6 +61,7 @@ export function PodiumSetup({view,busy,cancel,start}:{
     <span>Unblur bottom {hidden} {hidden===1?'player':'players'}<small>{hidden>bottom?'Includes everyone tied at the cutoff. ':''}{unblur?'Names and scores will be visible.':'These names and scores stay hidden.'}</small></span>
    </label>}
   </fieldset>
+  <p className="podium-consent">Set motion and sound on the court display before starting. Sound starts off.</p>
   <p className="podium-consent">Anyone with the display link can see <strong>{!showStandings?'only podium places':hidden&&!unblur?'all places except the blurred bottom rows':'all places without blur'}</strong> during the reveal. Players’ Results tabs stay unchanged.</p>
   <div className="dialog-actions"><button className="button outline" onClick={cancel}>Cancel</button>
    <button className="button primary" disabled={busy} onClick={()=>start({manual,showStandings,unblurBottom})}>Start reveal</button>

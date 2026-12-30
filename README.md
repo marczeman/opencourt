@@ -36,6 +36,8 @@ The engine in `src/engine/balanced.ts` uses exact random expectations through 24
 
 Open **Display** on the venue screen. After ending a scored session, a host or co-host can choose **Results → Reveal podium**. A disabled leaderboard or a session without confirmed results has no reveal.
 
+Before starting, set **Motion** and **Sound** on the venue display itself. Motion follows the device's reduced-motion preference until you change it. The browser remembers that choice. Sound starts off each time the page loads. Tap **Sound off** to enable the drumroll, applause and first-place fanfare. The display synthesises these locally using Web Audio. Each screen has its own settings, and either effect can be used independently.
+
 Choose **Advance manually** for prize presentations. **Start reveal** opens the podium with every place covered. Tap the button for each place in Results when ready. Each award stays on screen until the next tap, even after refreshing. Automatic mode reveals third, second and first a few seconds apart. Shared ranks stay together and skipped places are omitted.
 
 **Show leaderboard alongside podium** shows the remaining standings to anyone with the display link, including places normally hidden by top limits or host-only visibility. Turn it off for a full-screen podium. Configured bottom blur stays in effect on the side panel unless you select **Unblur bottom**. A tie at the cutoff stays together. Podium places are always eligible for the reveal. The player Results tab keeps its own settings.
