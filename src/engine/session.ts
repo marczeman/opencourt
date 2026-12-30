@@ -127,13 +127,24 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
  }else if(a.type==='availability'){
   hostOnly();active();const p=s.players.find(x=>x.id===a.playerId);assert(p,'Player not found.',404);assert(['ready','break','left'].includes(String(a.status)),'Invalid availability.');
   if(p.status!=='ready'&&a.status==='ready'){p.waitingSince=now;p.consecutiveRests=0;}p.status=a.status as Player['status'];audit('availability',`${p.name}: ${p.status}`);
+ }else if(a.type==='podium'){
+  hostOnly();
+  assert(s.status==='ended','End the session before revealing the podium.');
+  assert(typeof a.show==='boolean','Choose whether to show the podium.');
+  if(a.show){
+   assert(s.recordScores!==false&&leaderboardView(s,true)?.hasResults,'A leaderboard with confirmed results is required.');
+   s.podiumAt=now;
+  }else delete s.podiumAt;
+  audit('podium',a.show?'Full standings revealed on court display':'Court display restored');
  }else if(a.type==='displayLeaderboard'){
   hostOnly();
   assert(typeof a.show==='boolean','Choose whether to show the leaderboard on the court display.');
+  delete s.podiumAt;
   s.displayLeaderboard=a.show;
   audit('displayLeaderboard',a.show?'Court display leaderboard enabled':'Court display leaderboard hidden');
  }else if(a.type==='leaderboardVisibility'){
   hostOnly();
+  delete s.podiumAt;
   if(a.ranking!==undefined)s.ranking=rankingMethod(a.ranking,s.mode??'auto_skill');
   syncStartingSkills(s);
   const visibility=leaderboardVisibility(a.visibility),limit=leaderboardLimit(a.limit??s.leaderboardLimit??8);assert(s.recordScores!==false||visibility==='off','Turn on score recording before enabling the leaderboard.');s.leaderboardFields=leaderboardFields(a.fields===undefined?s.leaderboardFields:a.fields,visibility);if(pointsMode(s.mode))s.leaderboardFields.strength=false;s.leaderboardVisibility=visibility;s.leaderboardLimit=limit;audit('leaderboardVisibility','Leaderboard settings updated');
@@ -171,6 +182,7 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
    hostOnly();const note=String(a.note||'').trim();assert(note.length>=3&&note.length<=200,'Add a short reason for the host correction.');m.note=note;
    if(a.type==='override'){m.score=validateScore(a.score,r.scoring||s.scoring,s.fixedPoints,pointsMode(s.mode));m.status='confirmed';m.confirmedBy=actor;}else{m.status='void';m.score=undefined;}
   }
+  delete s.podiumAt;
   m.version++;audit(a.type,`Round ${r.number}, court ${m.court}${m.score?`: ${m.score.join('–')}`:''}${m.note?` · ${m.note}`:''}`);if(!pointsMode(s.mode)&&s.mode!=='balanced')recalculateSkills(s.players,s.rounds);
  }else if(a.type==='end'){
   hostOnly();active();finishRound();s.status='ended';s.upcomingRounds=[];audit('ended','Session ended');

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {api,hash} from '../server/api';
-import {winningTeam,resultLabel} from '../src/engine/display';
+import {winningTeam,resultLabel,podiumGroups,revealTime} from '../src/engine/display';
 import {summaryRows} from '../src/session-summary';
 // @ts-expect-error Local Node SQLite adapter implements the D1 interface.
 import {localDatabase} from '../server/local-db.mjs';
@@ -12,6 +12,67 @@ async function setup(n=8,options:any={}){const d=await context(),host=await d.de
  const read=async(cookie=host)=>(await d.call(cookie,path)).session;
  const act=async(body:any,cookie=host)=>{const r=await d.call(cookie,path+'/action',{...body,revision:(await read(cookie)).revision});if(r.status===200)view=r.session;return r;};
  return{...d,host,guest,created,path,read,act,get view(){return view;}};}
+
+test('only organisers can start a final reveal and only the display gets the unblurred standings',async()=>{
+ const d=await setup(8,{leaderboardVisibility:'full_blur',displayLeaderboard:false});
+ const display=async()=> (await d.call(d.guest,d.path+'/display')).display;
+ const reveal={type:'podium',show:true};
+ try{
+  assert.equal((await d.act(reveal)).status,400);
+  await d.act({type:'round'});
+  for(const m of d.view.rounds[0].matches)await d.act({type:'submit',matchId:m.id,matchVersion:1,score:[11,m.court]});
+  assert.equal((await d.act(reveal)).status,400);
+  await d.act({type:'end'});
+  const prior=(await d.read(d.guest)).leaderboard;
+  assert.ok(prior.blur);
+  assert.equal((await display()).podium,null);
+  assert.equal((await d.act(reveal,d.guest)).status,403);
+  assert.equal((await d.act(reveal)).status,200);
+  const first=(await display()).podium;
+  assert.deepEqual(first.entries.map((e:any)=>e.rank),[1,1,3,3,5,5,7,7]);
+  assert.deepEqual(Object.keys(first.entries[0]).sort(),['id','rank','score']);
+  assert.deepEqual(podiumGroups(first.entries).map(g=>[g.rank,g.players.length]),[[3,2],[1,2]]);
+  assert.deepEqual((await d.read(d.guest)).leaderboard,prior);
+  assert.equal((await d.act({...reveal,show:false},d.guest)).status,403);
+  assert.equal((await d.act(reveal)).status,200);
+  assert.ok((await display()).podium.at>=first.at);
+  await d.act({...reveal,show:false});
+  assert.equal((await display()).podium,null);
+  assert.equal((await display()).board,null);
+  await d.act(reveal);
+  await d.act({type:'leaderboardVisibility',visibility:'off'});
+  assert.equal((await display()).podium,null);
+  assert.equal((await d.act(reveal)).status,400);
+ }finally{d.DB.raw.close();}
+});
+
+test('podium uses total points, honors shared places and ends on score corrections',async()=>{
+ const d=await setup(5,{mode:'americano',scoring:'fixed',leaderboardVisibility:'none'});
+ try{
+  await d.act({type:'round'});
+  const m=d.view.rounds[0].matches[0];
+  await d.act({type:'submit',matchId:m.id,matchVersion:1,score:[10,6]});
+  await d.act({type:'end'});
+  await d.act({type:'podium',show:true});
+  const {podium}= (await d.call(d.guest,d.path+'/display')).display;
+  assert.deepEqual(podium.entries.map((e:any)=>e.score),['10','10','9','6','6']);
+  assert.equal((await d.read(d.guest)).leaderboard,null);
+  await d.act({type:'override',matchId:m.id,matchVersion:d.view.rounds[0].matches[0].version,score:[7,9],note:'Score corrected'});
+  assert.equal((await d.call(d.guest,d.path+'/display')).display.podium,null);
+ }finally{d.DB.raw.close();}
+});
+
+test('a reveal needs confirmed scores and proceeds bronze to gold',async()=>{
+ const d=await setup(4,{leaderboardVisibility:'full'});
+ try{
+  await d.act({type:'end'});
+  assert.equal((await d.act({type:'podium',show:true})).status,400);
+  const groups=podiumGroups([1,2,3,3,5].map((rank,i)=>({rank,id:String(i),score:'50%'})));
+  assert.deepEqual(groups.map(g=>g.rank),[3,2,1]);
+  assert.equal(groups[0].players.length,2);
+  assert.ok(revealTime(0)>3000&&revealTime(2)>revealTime(1)&&revealTime(1)>revealTime(0));
+ }finally{d.DB.raw.close();}
+});
 
 test('public record and estimate options apply after the cutoff and never change rank or roster privacy',async()=>{
  for(const mode of ['balanced','jumble','auto_skill']){

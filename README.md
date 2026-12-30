@@ -32,6 +32,12 @@ The server fixes playing time first using the regular credit rotation. It fits c
 
 The engine in `src/engine/balanced.ts` uses exact random expectations through 24 players and deterministic sampling above that. Its iteration budget scales down for big schedules. Run `pnpm exec tsx scripts/simulate-balanced.ts 6 3000` for six seeds per scenario and 3,000 iterations, optionally followed by `--json`. Compare adaptive with the original weights, static optimisation, random and greedy grouping. The simulation uses synthetic rally scores, with checkpoints after rounds 9–11. Gap metrics use latent strength and the heuristic logistic model, not observed wins. Rankings are always computed by the app's leaderboard. The default settings increase regularisation and repeat penalties after testing. Real session data may give different results.
 
+## Final podium
+
+Open **Display** on the venue screen. After ending a scored session, a host or co-host can choose **Results → Reveal podium → Start reveal**. This explicitly shows all ranks to anyone with the display link, overriding blur, limits, host-only visibility and a hidden display leaderboard during the reveal. The player Results tab keeps its own settings. A disabled leaderboard or a session without confirmed results has no reveal.
+
+The display reveals third, second and first in sequence. Shared ranks stay together and skipped places are omitted. The rest of the standings appear beside the podium. Long lists cycle automatically. Choose **Replay reveal** to start again or **End reveal** to restore the usual display. Changing leaderboard visibility or correcting a score also ends the reveal.
+
 ## Public leaderboard details
 
 Choose **Full leaderboard with blur** in setup, Results or Settings to hide the first and last rows on both player screens and the public court display. Each end defaults to three. Set either end to zero to leave it visible. In an existing session, use **Apply blur** to save both counts together. Choosing **Full leaderboard** reveals all positions. Hosts and co-hosts retain their own full standings. The server withholds hidden leaderboard entries, including complete tied groups at the boundaries. Overlapping ranges hide the entire board. Individual game results and match histories remain available, so players can still calculate standings themselves.
