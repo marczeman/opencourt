@@ -2,7 +2,7 @@ import {useEffect,useRef,useState,type ReactNode} from 'react';
 
 // Rotate overflow automatically on unattended screens. Measure actual rendered
 // rows so a long name can wrap without pushing the last court off screen.
-export function Pages({children,reset}:{children:ReactNode[];reset:string}){
+export function Pages({children,reset,minimum=0}:{children:ReactNode[];reset:string;minimum?:number}){
  const ref=useRef<HTMLDivElement>(null);
  const [starts,setStarts]=useState([0]),[page,setPage]=useState(0);
  useEffect(()=>{
@@ -10,6 +10,21 @@ export function Pages({children,reset}:{children:ReactNode[];reset:string}){
   const observer=new ResizeObserver(()=>{
    const rows=Array.from(box.children) as HTMLElement[];
    const next=[0];
+   // Try tighter spacing before rotating away a court or a top-ten player.
+   // Measure wrapped names, the actual header and the space left after rests.
+   if(minimum&&box.clientHeight&&getComputedStyle(box).overflowY==='hidden'){
+    const fits=(count:number)=>{
+     const last=rows[Math.min(count,rows.length)-1];
+     return !last||last.offsetTop+last.offsetHeight<=box.clientHeight+1;
+    };
+    box.dataset.fit='normal';
+    if(!fits(rows.length)){
+     const enough=fits(minimum);
+     box.dataset.fit='snug';
+     if(enough&&!fits(rows.length))box.dataset.fit='normal';
+     else if(!fits(minimum))box.dataset.fit='compact';
+    }
+   }else delete box.dataset.fit;
    if(box.clientHeight){
     let first=0;
     for(let i=1;i<rows.length;i++){
@@ -21,7 +36,7 @@ export function Pages({children,reset}:{children:ReactNode[];reset:string}){
   observer.observe(box);
   for(const row of box.children)observer.observe(row);
   return()=>observer.disconnect();
- },[children.length]);
+ },[children.length,minimum]);
  useEffect(()=>{
   setPage(0);
   if(starts.length<2)return;
