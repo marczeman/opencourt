@@ -34,9 +34,13 @@ The engine in `src/engine/balanced.ts` uses exact random expectations through 24
 
 ## Final podium
 
-Open **Display** on the venue screen. After ending a scored session, a host or co-host can choose **Results → Reveal podium → Start reveal**. This explicitly shows all ranks to anyone with the display link, overriding blur, limits, host-only visibility and a hidden display leaderboard during the reveal. The player Results tab keeps its own settings. A disabled leaderboard or a session without confirmed results has no reveal.
+Open **Display** on the venue screen. After ending a scored session, a host or co-host can choose **Results → Reveal podium**. A disabled leaderboard or a session without confirmed results has no reveal.
 
-The display reveals third, second and first in sequence. Shared ranks stay together and skipped places are omitted. The rest of the standings appear beside the podium. Long lists cycle automatically. Choose **Replay reveal** to start again or **End reveal** to restore the usual display. Changing leaderboard visibility or correcting a score also ends the reveal.
+Choose **Advance manually** for prize presentations. **Start reveal** opens the podium with every place covered. Tap the button for each place in Results when ready. Each award stays on screen until the next tap, even after refreshing. Automatic mode reveals third, second and first a few seconds apart. Shared ranks stay together and skipped places are omitted.
+
+**Show leaderboard alongside podium** shows the remaining standings to anyone with the display link, including places normally hidden by top limits or host-only visibility. Turn it off for a full-screen podium. Configured bottom blur stays in effect on the side panel unless you select **Unblur bottom**. A tie at the cutoff stays together. Podium places are always eligible for the reveal. The player Results tab keeps its own settings.
+
+Choose **Replay reveal** to review the options and restart or **End reveal** to restore the usual display. Changing leaderboard visibility or correcting a score also ends the reveal.
 
 ## Public leaderboard details
 

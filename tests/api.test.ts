@@ -16,7 +16,7 @@ async function setup(n=8,options:any={}){const d=await context(),host=await d.de
 test('only organisers can start a final reveal and only the display gets the unblurred standings',async()=>{
  const d=await setup(8,{leaderboardVisibility:'full_blur',displayLeaderboard:false});
  const display=async()=> (await d.call(d.guest,d.path+'/display')).display;
- const reveal={type:'podium',show:true};
+ const reveal={type:'podium',show:true,showStandings:true,unblurBottom:true};
  try{
   assert.equal((await d.act(reveal)).status,400);
   await d.act({type:'round'});
@@ -43,6 +43,53 @@ test('only organisers can start a final reveal and only the display gets the unb
   await d.act({type:'leaderboardVisibility',visibility:'off'});
   assert.equal((await display()).podium,null);
   assert.equal((await d.act(reveal)).status,400);
+ }finally{d.DB.raw.close();}
+});
+
+test('manual podium holds places, keeps bottom ties private and cannot skip a prize',async()=>{
+ const d=await setup(8,{leaderboardVisibility:'full_blur',leaderboardFields:{record:true,strength:false,blur:{top:3,bottom:1}}});
+ const read=async()=> (await d.call(d.guest,d.path+'/display')).display.podium;
+ const start={type:'podium',show:true,manual:true};
+ try{
+  await d.act({type:'round'});
+  for(const m of d.view.rounds[0].matches)await d.act({type:'submit',matchId:m.id,matchVersion:1,score:[11,m.court]});
+  await d.act({type:'end'});
+  const original=(await d.read(d.guest)).leaderboard;
+  assert.equal((await d.act({...start,manual:'true'})).status,400);
+  assert.equal((await d.act(start)).status,200);
+  const first=await read();
+  assert.equal(first.step,0);
+  assert.equal(first.hidden,2);
+  assert.deepEqual(first.ranks,[3,1]);
+  assert.deepEqual(first.entries.map((r:any)=>r.rank),[5,5]);
+  const advance={type:'podiumNext',rank:3,at:first.at};
+  assert.equal((await d.act(advance,d.guest)).status,403);
+  assert.equal((await d.act({...advance,rank:1})).status,409);
+  assert.equal((await d.act(advance)).status,200);
+  assert.equal((await d.act(advance)).status,409);
+  const bronze=await read();
+  assert.equal(bronze.step,1);
+  assert.deepEqual(bronze.entries.map((r:any)=>r.rank),[3,3,5,5]);
+  assert.equal((await d.act({...advance,rank:1})).status,200);
+  assert.equal((await read()).step,2);
+  assert.equal((await d.act({...advance,rank:1})).status,409);
+  await d.act({...start,showStandings:false,unblurBottom:true});
+  const only=await read();
+  assert.equal(only.step,0);
+  assert.equal(only.hidden,0);
+  assert.deepEqual(only.entries,[]);
+  assert.equal((await d.act({...advance,at:only.at-1})).status,409);
+  await d.act({...advance,at:only.at});
+  assert.deepEqual((await read()).entries.map((r:any)=>r.rank),[3,3]);
+  await d.act({...start,unblurBottom:true});
+  assert.deepEqual((await read()).entries.map((r:any)=>r.rank),[5,5,7,7]);
+  assert.deepEqual((await d.read(d.guest)).leaderboard,original);
+  await d.act({...start,manual:false});
+  assert.equal((await d.act(advance)).status,409);
+  assert.deepEqual((await read()).entries.map((r:any)=>r.rank),[1,1,3,3,5,5]);
+  await d.act({type:'podium',show:false});
+  assert.equal((await read()),null);
+  assert.deepEqual((await d.call(d.guest,d.path+'/display')).display.board,original);
  }finally{d.DB.raw.close();}
 });
 

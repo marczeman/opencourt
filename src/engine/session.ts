@@ -2,6 +2,7 @@ import type {Action,Player,Session,View,Scoring,LeaderboardVisibility,PlayMode} 
 import {pointsMode,planned} from './points';
 import {schedule,recalculateSkills,allocateRound} from './scheduler';
 import {leaderboardView} from './leaderboard';
+import {podiumRanks} from './display';
 import {analyse,prepareBalanced} from './balanced';
 import {refreshPlan} from './plan';
 export class AppError extends Error {constructor(message:string,public status=400){super(message);}}
@@ -101,6 +102,7 @@ export function publicView(original:Session,actor:string,revision:number):View {
 export function applyAction(original:Session,actor:string,a:Action,now=Date.now()):Session {
  const s=normaliseSession(original),host=isManager(s,actor);
  const hostOnly=()=>assert(host,'Only the host or a co-host can do that.',403);
+ const stopPodium=()=>{delete s.podiumAt;delete s.podiumRun;};
  const active=()=>assert(s.status!=='ended','This session has ended.');
  const audit=(action:string,detail:string)=>{s.audit.push({at:now,action,detail});};
  const finishRound=()=>{const round=s.rounds.at(-1);if(!round)return;
@@ -133,18 +135,30 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
   assert(typeof a.show==='boolean','Choose whether to show the podium.');
   if(a.show){
    assert(s.recordScores!==false&&leaderboardView(s,true)?.hasResults,'A leaderboard with confirmed results is required.');
+   const {manual=false,showStandings=true,unblurBottom=false}=a;
+   assert(typeof manual==='boolean'&&typeof showStandings==='boolean'&&typeof unblurBottom==='boolean','Choose valid podium options.');
    s.podiumAt=now;
-  }else delete s.podiumAt;
-  audit('podium',a.show?'Full standings revealed on court display':'Court display restored');
+   s.podiumRun={manual,showStandings,unblurBottom:showStandings&&unblurBottom,step:0,changedAt:now};
+  }else stopPodium();
+  audit('podium',a.show?'Podium started on court display':'Court display restored');
+ }else if(a.type==='podiumNext'){
+  hostOnly();
+  const run=s.podiumRun;
+  assert(s.status==='ended'&&s.podiumAt!==undefined&&run?.manual,'Start a manual reveal first.',409);
+  const rank=podiumRanks(leaderboardView(s,true)?.entries??[])[run.step];
+  assert(rank!==undefined&&a.rank===rank&&a.at===s.podiumAt,'The podium has changed. Check the next place.',409);
+  run.step++;
+  run.changedAt=now;
+  audit('podiumNext','Revealed place '+rank+' on court display');
  }else if(a.type==='displayLeaderboard'){
   hostOnly();
   assert(typeof a.show==='boolean','Choose whether to show the leaderboard on the court display.');
-  delete s.podiumAt;
+  stopPodium();
   s.displayLeaderboard=a.show;
   audit('displayLeaderboard',a.show?'Court display leaderboard enabled':'Court display leaderboard hidden');
  }else if(a.type==='leaderboardVisibility'){
   hostOnly();
-  delete s.podiumAt;
+  stopPodium();
   if(a.ranking!==undefined)s.ranking=rankingMethod(a.ranking,s.mode??'auto_skill');
   syncStartingSkills(s);
   const visibility=leaderboardVisibility(a.visibility),limit=leaderboardLimit(a.limit??s.leaderboardLimit??8);assert(s.recordScores!==false||visibility==='off','Turn on score recording before enabling the leaderboard.');s.leaderboardFields=leaderboardFields(a.fields===undefined?s.leaderboardFields:a.fields,visibility);if(pointsMode(s.mode))s.leaderboardFields.strength=false;s.leaderboardVisibility=visibility;s.leaderboardLimit=limit;audit('leaderboardVisibility','Leaderboard settings updated');
@@ -182,7 +196,7 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
    hostOnly();const note=String(a.note||'').trim();assert(note.length>=3&&note.length<=200,'Add a short reason for the host correction.');m.note=note;
    if(a.type==='override'){m.score=validateScore(a.score,r.scoring||s.scoring,s.fixedPoints,pointsMode(s.mode));m.status='confirmed';m.confirmedBy=actor;}else{m.status='void';m.score=undefined;}
   }
-  delete s.podiumAt;
+  stopPodium();
   m.version++;audit(a.type,`Round ${r.number}, court ${m.court}${m.score?`: ${m.score.join('–')}`:''}${m.note?` · ${m.note}`:''}`);if(!pointsMode(s.mode)&&s.mode!=='balanced')recalculateSkills(s.players,s.rounds);
  }else if(a.type==='end'){
   hostOnly();active();finishRound();s.status='ended';s.upcomingRounds=[];audit('ended','Session ended');

@@ -2,16 +2,35 @@ import {pointsMode,rulesLabel,pointsLabel} from './points';
 import type {Session,Match} from './types';
 import {calculateLeaderboard,leaderboardView} from './leaderboard';
 
-// A host can explicitly reveal all ranks on the public display. Keep private
-// estimates and other host-only fields out of this separate projection.
+export function podiumRanks(entries:{rank:number}[]){
+ return [3,2,1].filter(rank=>entries.some(e=>e.rank===rank));
+}
+
+// Keep ties intact. Podium places are always eligible for the ceremony,
+// even when the bottom blur would overlap them in a small session.
+export function bottomBlurCount(entries:{rank:number}[],bottom:number){
+ const side=entries.filter(row=>row.rank>3);
+ let end=Math.max(0,side.length-bottom);
+ while(end>0&&end<side.length&&side[end-1].rank===side[end].rank)end--;
+ return side.length-end;
+}
+
+// Omit unrevealed manual places and hidden side rows from display responses.
 function finalStandings(s:Session,now:number){
  if(s.podiumAt===undefined||s.status!=='ended'||s.leaderboardVisibility==='off'||s.recordScores===false)return null;
  const points=pointsMode(s.mode);
- const entries=calculateLeaderboard(s).map(row=>({
+ const all=calculateLeaderboard(s);
+ if(!all.length)return null;
+ const ranks=podiumRanks(all);
+ const run=s.podiumRun;
+ const step=run?.manual?run.step:undefined;
+ const open=ranks.slice(0,step);
+ const hidden=run?.showStandings&&!run.unblurBottom&&s.leaderboardVisibility==='full_blur'
+  ?bottomBlurCount(all,s.leaderboardFields?.blur?.bottom??3):0;
+ const entries=all.slice(0,all.length-hidden).filter(row=>row.rank>3?run?.showStandings!==false:open.includes(row.rank)).map(row=>({
   id:row.playerId,rank:row.rank,score:points?String(row.totalPoints):Number(row.winPercentage.toFixed(1))+'%'
  }));
- if(!entries.length)return null;
- return {at:s.podiumAt,elapsed:Math.max(0,now-s.podiumAt),entries,points,byStrength:s.mode==='auto_skill'&&s.ranking==='strength'};
+ return {at:s.podiumAt,elapsed:Math.max(0,now-(run?.changedAt??s.podiumAt)),entries,ranks,hidden,step,points,byStrength:s.mode==='auto_skill'&&s.ranking==='strength'};
 }
 
 // Project the same public fields even when the device belongs to a host.
@@ -36,9 +55,9 @@ export function displayView(s:Session,now=Date.now()){
 export type DisplayView=ReturnType<typeof displayView>;
 export type Podium=NonNullable<DisplayView['podium']>;
 
-export function podiumGroups(entries:Podium['entries']){
+export function podiumGroups(entries:Podium['entries'],ranks=podiumRanks(entries)){
  // Respect competition ranks (1, 1, 3 or 1, 2, 2, 4). Don't invent medals.
- return [3,2,1].map(rank=>({rank,players:entries.filter(e=>e.rank===rank)})).filter(group=>group.players.length);
+ return ranks.map(rank=>({rank,players:entries.filter(e=>e.rank===rank)}));
 }
 
 // Allow the display's three-second poll to catch the opening before bronze.

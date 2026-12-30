@@ -1,5 +1,5 @@
 import {useEffect,useState,type CSSProperties} from 'react';
-import {Trophy,LockKeyhole} from 'lucide-react';
+import {Trophy,LockKeyhole,EyeOff} from 'lucide-react';
 import {Pages} from './display-pages';
 import {podiumGroups,revealTime,type Podium} from './engine/display';
 import './podium.css';
@@ -11,15 +11,15 @@ const labels=['','First place','Second place','Third place'];
 function useReveal(podium:Podium,count:number){
  const [origin]=useState(()=>Date.now()-podium.elapsed);
  const [elapsed,setElapsed]=useState(podium.elapsed);
- const revealed=Array.from({length:count},(_,i)=>revealTime(i)).filter(time=>elapsed>=time).length;
+ const revealed=podium.step??Array.from({length:count},(_,i)=>revealTime(i)).filter(time=>elapsed>=time).length;
  useEffect(()=>{
-  if(revealed===count)return;
+  if(podium.step!==undefined||revealed===count)return;
   const tick=()=>setElapsed(Date.now()-origin);
   const timer=setTimeout(tick,Math.max(0,origin+revealTime(revealed)-Date.now()));
   document.addEventListener('visibilitychange',tick);
   return()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',tick);};
- },[count,origin,revealed,elapsed]);
- return {revealed,celebrate:revealed===count&&elapsed<revealTime(count-1)+1200};
+ },[count,origin,revealed,elapsed,podium.step]);
+ return {revealed,celebrate:revealed===count&&(podium.step!==undefined?podium.elapsed<5000:elapsed<revealTime(count-1)+1200)};
 }
 
 function Laurel({rank}:{rank:number}){
@@ -63,10 +63,12 @@ function Confetti(){
 }
 
 export function PodiumShow({podium,name}:{podium:Podium;name:(id:string)=>string}){
- const groups=podiumGroups(podium.entries);
+ const groups=podiumGroups(podium.entries,podium.ranks);
  const {revealed,celebrate}=useReveal(podium,groups.length);
  const remaining=podium.entries.filter(p=>p.rank>3);
  const next=groups[revealed];
+ const manual=podium.step!==undefined;
+ const current=manual&&next&&revealed>0?groups[revealed-1]:null;
  const metric=podium.points?'Points':'Win %';
  const ranking=podium.byStrength?'estimated strength':podium.points?'total points':'win percentage';
  return <div className="podium-layout">
@@ -74,9 +76,9 @@ export function PodiumShow({podium,name}:{podium:Podium;name:(id:string)=>string
    <div className="podium-light" aria-hidden="true"/>
    <div className="podium-floor" aria-hidden="true"/>
    <div className="podium-announcement" key={revealed}>
-    <p>{next?'Up next':'Final podium'}</p>
-    <h2>{next?labels[next.rank]:'Congratulations!'}</h2>
-    {next&&<div className="podium-timer" style={{animationDuration:(revealed?3200:Math.max(0,revealTime(0)-podium.elapsed))+'ms'}}/>}
+    <p>{next&&!current?'Up next':'Final podium'}</p>
+    <h2>{current?labels[current.rank]:next?labels[next.rank]:'Congratulations!'}</h2>
+    {next&&!manual&&<div className="podium-timer" style={{animationDuration:(revealed?3200:Math.max(0,revealTime(0)-podium.elapsed))+'ms'}}/>}
    </div>
    <div className="podium-steps" aria-live="polite">
     {groups.map((group,i)=><div key={group.rank} className={'podium-place medal-'+group.rank+(i<revealed?' awarded':' waiting')} aria-label={labels[group.rank]}>
@@ -86,11 +88,14 @@ export function PodiumShow({podium,name}:{podium:Podium;name:(id:string)=>string
    </div>
    {celebrate&&<Confetti/>}
   </section>
-  {remaining.length>0&&<aside className="podium-side">
+  {(remaining.length>0||podium.hidden>0)&&<aside className="podium-side">
    <h2>Final standings</h2>
    <p>Ranked by {ranking}</p>
    <div className="podium-row podium-columns"><span>#</span><span>Player</span><span>{metric}</span></div>
-   <Pages reset={String(podium.at)}>{remaining.map(row=><div key={row.id} className="podium-row"><span>{row.rank}</span><strong>{name(row.id)}</strong><b>{row.score}</b></div>)}</Pages>
+   <Pages reset={String(podium.at)}>{[
+    ...remaining.map(row=><div key={row.id} className="podium-row"><span>{row.rank}</span><strong>{name(row.id)}</strong><b>{row.score}</b></div>),
+    ...Array.from({length:podium.hidden},(_,i)=><div key={'hidden'+i} className="podium-row blur-row" aria-label="Hidden by host"><EyeOff size="1em"/><span className="blurred-player"><i/></span><i/></div>)
+   ]}</Pages>
   </aside>}
  </div>;
 }
