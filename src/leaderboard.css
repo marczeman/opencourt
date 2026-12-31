@@ -51,3 +51,11 @@
 .blur-accessible {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .display-rank.blur-row {min-height:2.7em}
 @media(max-width:680px){.leaderboard-list>.blur-row>b{font-size:16px}}
+.results-actions{display:flex;flex-wrap:wrap;gap:.6rem;margin:0 0 1rem}
+.results-actions .button{min-height:44px;padding:.65rem .9rem;font-size:.9rem}
+.result-share{display:grid;gap:.75rem;min-width:0}
+.result-share label{display:flex;gap:.7rem;align-items:flex-start;margin:0;font-size:1rem}
+.result-share label input{width:20px;height:20px;min-height:20px;flex:none;margin:0;accent-color:var(--ink)}
+.result-share small,.result-share p{display:block;font-size:.875rem;color:#476249;line-height:1.45;margin:.2rem 0}
+.result-share .message-preview{white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;background:#edf3df;padding:1rem;border-radius:12px;line-height:1.45;font-size:1rem;max-height:42dvh;overflow:auto}
+.result-share a{text-decoration:none}

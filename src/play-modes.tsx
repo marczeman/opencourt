@@ -4,21 +4,31 @@ import {CalendarRange,ChevronDown,Download,LoaderCircle} from 'lucide-react';
 import type {PlayMode,Round,View} from './engine/types';
 import './play-modes.css';
 
-export function PlayOptions({mode,onMode,recordScores,onScores,totalRounds,onRounds,locked=false}:{mode:PlayMode;onMode:(v:PlayMode)=>void;recordScores:boolean;onScores:(v:boolean)=>void;totalRounds:string;onRounds:(v:string)=>void;locked?:boolean}){
+export function PlayOptions({mode,onMode,recordScores,onScores,totalRounds,onRounds,mixedRounds,onMixed,locked=false}:{mode:PlayMode;onMode:(v:PlayMode)=>void;recordScores:boolean;onScores:(v:boolean)=>void;totalRounds:string;onRounds:(v:string)=>void;mixedRounds:string;onMixed:(v:string)=>void;locked?:boolean}){
  return <div className="play-options"><span className="play-options-label">Play style</span><div className="mode-choices">
-  <label className={mode==='auto_skill'?'chosen':''}><input type="radio" aria-label="Auto Skill Match" checked={mode==='auto_skill'} disabled={locked} onChange={()=>onMode('auto_skill')}/><span><strong>Auto Skill Match</strong><small>Fair turns, similar skills. Matchups each round.</small></span></label>
-  <label className={(mode==='jumble'||mode==='balanced')?'chosen':''}><input type="radio" aria-label="Jumble doubles" checked={mode==='jumble'||mode==='balanced'} disabled={locked} onChange={()=>onMode('jumble')}/><span><strong>Jumble doubles</strong><small>Fair turns and fresh partners. Choose a rotation below.</small></span></label>
+  <label className={mode==='auto_skill'?'chosen':''}><input type="radio" aria-label="Auto Skill Match" checked={mode==='auto_skill'} disabled={locked} onChange={()=>onMode('auto_skill')}/><span><strong>Auto Skill Match</strong><small>Scores help put four players of a similar level on each court.</small></span></label>
+  <label className={(mode==='jumble'||mode==='balanced')?'chosen':''}><input type="radio" aria-label="Jumble doubles" checked={mode==='jumble'||mode==='balanced'} disabled={locked} onChange={()=>onMode('jumble')}/><span><strong>Jumble doubles</strong><small>Play with a different partner as often as possible. Scores are optional in Classic.</small></span></label>
  {(['americano','mexicano'] as const).map(value=><label key={value} className={mode===value?'chosen':''}>
   <input type="radio" aria-label={value==='americano'?'Americano':'Mexicano'} checked={mode===value} disabled={locked} onChange={()=>onMode(value)}/>
-  <span><strong>{value==='americano'?'Americano':'Mexicano'}</strong><small>{value==='americano'?'Rotate partners on a fixed schedule. Every point counts.':'Start with a random draw, then play others close to you on points.'}</small></span>
+  <span><strong>{value==='americano'?'Americano':'Mexicano'}</strong><small>{value==='americano'?'Partners rotate on a set schedule. Add up your team’s points from each game.':'Start with a random draw. Then play others with a similar points total.'}</small></span>
  </label>)}
  </div>
+ {mode==='auto_skill'&&<>
+  <label>Opening rounds<select aria-label="Opening rounds" disabled={locked} value={mixedRounds==='0'?'skill':'mix'} onChange={e=>onMixed(e.target.value==='mix'?'3':'0')}>
+   <option value="skill">Match by skill from round 1</option>
+   <option value="mix">Mix partners first, then match by skill</option>
+  </select></label>
+  {mixedRounds!=='0'&&<label>Number of mixed rounds
+   <input aria-label="Number of mixed rounds" type="number" min={1} max={50} inputMode="numeric" required disabled={locked} value={mixedRounds} onChange={e=>onMixed(e.target.value==='0'?'':e.target.value)}/>
+   <small>Start with Jumble doubles so players meet more people. Every score counts.{Number(mixedRounds)>0&&Number(mixedRounds)<=50&&Number.isInteger(Number(mixedRounds))?' Skill matching starts in round '+(Number(mixedRounds)+1)+'.':''}</small>
+  </label>}
+ </>}
  {(mode==='jumble'||mode==='balanced')&&<label>Jumble rotation<select disabled={locked} value={mode} onChange={e=>onMode(e.target.value as PlayMode)}>
- <option value="jumble">Classic · fixed schedule</option><option value="balanced">Balanced Jumble · adaptive</option>
- </select><small>{mode==='balanced'?'Spreads stronger and weaker partners and opponents across the session. Each round is revealed when it starts.':'View and print the entire schedule before play.'}</small></label>}
+ <option value="jumble">Classic · plan all rounds ahead</option><option value="balanced">Balanced Jumble · adjust after each round</option>
+ </select><small>{mode==='balanced'?'Scores help spread stronger partners and tougher opponents across the group. You see one round at a time.':'See or print every round before play. Scores won’t change the draw.'}</small></label>}
  {locked&&<p className="mode-hint">Play style is fixed once the first round starts.</p>}
  {mode!=='auto_skill'&&<label>{!planned(mode)?'Planned rounds':'Total scheduled rounds'}<input type="number" inputMode="numeric" min={1} max={50} required value={totalRounds} onChange={e=>onRounds(e.target.value)}/><small>{mode==='balanced'?'Plan for the maximum you expect. You can finish early or adjust this between rounds.':'You can extend the plan later, up to 50 rounds.'}</small></label>}
- {pointsMode(mode)?<p className="mode-hint">Each player earns their team’s points. Scheduled rests also earn points. Breaks and absences earn none.</p>:mode==='balanced'?<p className="mode-hint">Scores required. Confirmed results update private strength estimates. Rest turns stay independent of skill.</p>:mode==='auto_skill'?<p className="mode-hint">Scores required. Validated results refine skill estimates for the next round.</p>:<label>Score recording<select value={recordScores?'on':'off'} onChange={e=>onScores(e.target.value==='on')}><option value="on">On · record results</option><option value="off">Off · just play and rotate</option></select></label>}
+ {pointsMode(mode)?<p className="mode-hint">Each player earns their team’s points. Scheduled rests also earn points. Breaks and absences earn none.</p>:mode==='balanced'?<p className="mode-hint">Record each score so the next draw can take it into account.</p>:mode==='auto_skill'?<p className="mode-hint">Enter a score for each game. Everyone gets a fair turn, including players who arrive late.</p>:<label>Score recording<select value={recordScores?'on':'off'} onChange={e=>onScores(e.target.value==='on')}><option value="on">On · record results</option><option value="off">Off · just play and rotate</option></select></label>}
  {!recordScores&&<p className="mode-hint">No score entry or leaderboard. The host moves everyone on when a round finishes.</p>}
  </div>;
 }

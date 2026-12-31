@@ -81,15 +81,15 @@ export function LeaderboardVisibilityField({points=false,live=false,ranking,onRa
   </select>
  </label>}
  {ranking&&(value!=='off'||ranking==='strength')&&<div role="status">
-  {ranking==='strength'?<p className="rating-warning"><strong>Everyone starts at 3.0.</strong> Initial strength estimates are ignored. Only confirmed scores change ratings.</p>:
-   <p>Choosing estimated strength ignores initial estimates and starts everyone at 3.0.</p>}
+  {ranking==='strength'?<p className="rating-warning"><strong>Everyone starts at 3.0.</strong> Initial strength estimates are ignored. Beating a stronger team earns more. Only confirmed scores count.</p>:
+   <p>A win counts the same against any opponents. Average point difference breaks ties.</p>}
  </div>}
  {value!=='off'&&value!=='none'&&<fieldset className="public-columns" disabled={disabled||pendingLimit}>
   <legend>On player screens and the public display</legend>
   {pendingLimit&&<p>Apply the new limit before changing these options.</p>}
   <label><input type="checkbox" checked={fields.record} onChange={e=>onFields({...fields,record:e.target.checked})}/>Wins and losses</label>
-  {points?<p>Players rank by total points, including scheduled rest points.</p>:value==='top_n'?<label><input type="checkbox" checked={fields.strength} onChange={e=>onFields({...fields,strength:e.target.checked})}/>Estimated strength</label>:<p>Select Top N players to share estimated strength.</p>}
-  {!points&&value==='top_n'&&<p>Only players shown on this leaderboard can have an estimate beside their name.</p>}
+  {points?<p>Players rank by total points, including scheduled rest points.</p>:<label><input type="checkbox" checked={fields.strength} onChange={e=>onFields({...fields,strength:e.target.checked})}/>Estimated strength</label>}
+  {!points&&fields.strength&&<p>Only visible rows show estimates. Changing the leaderboard audience turns this off.</p>}
  </fieldset>}
  <p>{value==='off'?'No leaderboard is displayed.':'Hosts and co-hosts see all standings.'} Match scores and playing history stay visible.</p>{value==='top_half'&&<p>Half of ranked players, rounded up. Tied groups crossing halfway stay hidden.</p>}{value==='top_n'&&<p>Show up to this many ranked players. Tied groups crossing the limit stay hidden, so fewer players may appear.</p>}</div>;
 }

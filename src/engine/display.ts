@@ -41,7 +41,7 @@ export function displayView(s:Session,now=Date.now()){
   code:s.code,title:s.title,status:s.status,
   players:s.players.map(({id,name})=>({id,name})),
   ready:s.players.filter(p=>p.status==='ready').length,
-  format:pointsMode(s.mode)?pointsLabel(s.mode)+' · '+rulesLabel(s):undefined,
+  format:pointsMode(s.mode)?pointsLabel(s.mode)+' · '+rulesLabel(s):s.mode==='auto_skill'&&s.mixedRounds?((round?.number??0)<=s.mixedRounds?'Mixed opening · skill matching from round '+(s.mixedRounds+1):'Auto Skill Match'):undefined,
   total:pointsMode(s.mode)||s.mode==='jumble'||s.mode==='balanced'?s.totalRounds:undefined,
   round:round?{
    number:round.number,resting:round.resting,recordScores:round.recordScores!==false,

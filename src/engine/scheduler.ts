@@ -3,7 +3,7 @@ import type {Player,Round,Match,PlayMode} from './types';
 export function random(seed:string){let h=2166136261;for(const c of seed)h=Math.imul(h^c.charCodeAt(0),16777619);return()=>{h+=0x6D2B79F5;let t=Math.imul(h^(h>>>15),1|h);t^=t+Math.imul(t^(t>>>7),61|t);return((t^(t>>>14))>>>0)/4294967296;};}
 const pair=(a:string,b:string)=>[a,b].sort().join('|');
 // Selection is finished before skill or pairing optimisation: quality never buys court time.
-export function schedule(players:Player[],courts:number,history:Round[],seed:string,now:number,mode:PlayMode='auto_skill',restPoints=9):Round {
+export function schedule(players:Player[],courts:number,history:Round[],seed:string,now:number,mode:PlayMode='auto_skill',restPoints=9,mixedRounds=0):Round {
  const ready=players.filter(p=>p.status==='ready');
  const capacity=Math.min(Math.floor(ready.length/4),courts)*4;
  if(capacity<4)throw new Error('At least four ready players are needed to start a round.');
@@ -30,7 +30,8 @@ export function schedule(players:Player[],courts:number,history:Round[],seed:str
  // In one skill dimension, adjacent sorted groups minimise total within-group squared spread.
  selected.sort((a,b)=>a.skill-b.skill||tie.get(a.id)!-tie.get(b.id)!);
  const rotation=mode==='americano'&&selected.length===ready.length&&history.every(r=>r.eligible.length===ready.length&&ready.every(p=>r.eligible.includes(p.id))&&!r.resting.length);
- const mixed=mode==='jumble'||mode==='americano';
+ // Mixed openings use the Jumble draw, but keep Auto Skill Match ratings from game one.
+ const mixed=mode==='jumble'||mode==='americano'||(mode==='auto_skill'&&number<=mixedRounds);
  const matches:Match[]=rotation?americanoRotation(ready,seed,number,opponents):mixed?mixPlayers(selected,partners,opponents,rng,number):[];
  for(let i=0;!mixed&&i<selected.length;i+=4){
   const q=selected.slice(i,i+4);

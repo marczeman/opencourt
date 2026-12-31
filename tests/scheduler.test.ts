@@ -8,6 +8,19 @@ function invariants(players:Player[],r:Round,courts:number){const ids=r.matches.
 test('4–40 players × 1–8 courts × 30 rounds: capacity, eligibility, uniqueness and optimal fixed-roster fairness',()=>{
  for(let n=4;n<=40;n++)for(let c=1;c<=8;c++){const players=roster(n),rounds:Round[]=[];for(let i=0;i<30;i++){const r=schedule(players,c,rounds,`case-${n}-${c}`,1000+i*60000);invariants(players,r,c);rounds.push(r);const counts=players.map(p=>p.played);assert.ok(Math.max(...counts)-Math.min(...counts)<=1,`${n} players, ${c} courts, round ${i}`);assert.ok(players.every(p=>p.played+p.rested===p.eligible));if(Math.min(c*4,Math.floor(n/4)*4)>=n/2)assert.ok(players.every(p=>p.consecutiveRests<=1));}}
 });
+test('Auto Skill Match uses Jumble draws through round N and switches on N+1 without resetting rests',()=>{
+ const players=roster(13),history:Round[]=[];
+ for(let n=1;n<=8;n++){
+  const reference=schedule(structuredClone(players),3,history,'mix',n,n<=3?'jumble':'auto_skill');
+  const actual=schedule(players,3,history,'mix',n,'auto_skill',9,3);
+  assert.deepEqual(actual.matches,reference.matches);
+  assert.deepEqual(actual.resting,reference.resting);
+  assert.equal(actual.ratingModel,'responsive');
+  invariants(players,actual,3);
+  history.push(actual);
+ }
+ assert.equal(new Set(history.flatMap(r=>r.resting)).size,8);
+});
 test('seeded scheduling is deterministic and selection cannot be changed by skill',()=>{
  const players=roster(19),copy=structuredClone(players),different=structuredClone(players);different.forEach((p,i)=>{p.skill=i%2?1:6;});
  const a=schedule(players,3,[],'repeatable',1000),b=schedule(copy,3,[],'repeatable',1000),c=schedule(different,3,[],'repeatable',1000);assert.deepEqual(a,b);assert.deepEqual(new Set(a.matches.flatMap(m=>m.teams.flat())),new Set(c.matches.flatMap(m=>m.teams.flat())));

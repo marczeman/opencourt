@@ -29,6 +29,7 @@ export function settings(a:Action,current?:Session){const courts=Number(a.courts
  }
  assert(['11','15','21','timed'].includes(String(a.scoring)),'Choose a scoring format.');return{courts,scoring:a.scoring as Scoring};}
 export function rankingMethod(value:unknown,mode:PlayMode){
+ if(value===undefined&&mode==='auto_skill')return 'strength' as const;
  if(value===undefined||value==='win_percentage')return 'win_percentage' as const;
  assert(mode==='auto_skill'&&value==='strength','Choose a valid leaderboard ranking for this mode.');
  return 'strength' as const;
@@ -37,7 +38,7 @@ export function leaderboardVisibility(value:unknown):LeaderboardVisibility{asser
 export function leaderboardFields(value:unknown,visibility:LeaderboardVisibility){
  if(value===undefined)value={record:true,strength:false};
  assert(value&&typeof value==='object'&&'record' in value&&typeof value.record==='boolean'&&'strength' in value&&typeof value.strength==='boolean','Choose which leaderboard details to show.');
- const fields={record:value.record,strength:visibility==='top_n'&&value.strength};
+ const fields={record:value.record,strength:visibility!=='off'&&visibility!=='none'&&value.strength};
  if(visibility!=='full_blur')return fields;
  const blur='blur' in value?value.blur:{top:3,bottom:3};
  const valid=(n:unknown):n is number=>typeof n==='number'&&Number.isInteger(n)&&n>=0&&n<=200;
@@ -80,12 +81,15 @@ export function normaliseSession(original:Session):Session{
  for(const p of s.players){delete p.cohost;delete p.claimHash;delete p.claimRole;}
  return s;
 }
-export function playOptions(a:Action,current?:Session):{mode:PlayMode;recordScores:boolean;totalRounds:number}{
+export function playOptions(a:Action,current?:Session):{mode:PlayMode;recordScores:boolean;totalRounds:number;mixedRounds?:number}{
  const requested=a.mode??current?.mode??'auto_skill',mode=requested==='gauntlet'?'auto_skill':requested;assert(mode==='auto_skill'||mode==='jumble'||mode==='balanced'||mode==='americano'||mode==='mexicano','Choose a play mode.');
  const recordScores=a.recordScores??(mode!=='jumble'?true:current?.recordScores??false);assert(typeof recordScores==='boolean','Choose whether to record scores.');assert(!pointsMode(mode)||recordScores,'This format requires scores.');assert(mode!=='balanced'||recordScores,'Balanced Jumble requires score recording.');assert(mode!=='auto_skill'||recordScores,'Auto Skill Match requires score recording.');
  const totalRounds=Number(a.totalRounds??current?.totalRounds??(mode==='balanced'?12:8));assert(Number.isInteger(totalRounds)&&totalRounds>=1&&totalRounds<=50,'Choose between 1 and 50 scheduled rounds.');
  if(current?.rounds.length){assert(mode===(current.mode??'auto_skill'),'Choose the mode before starting the first round.');if(mode!=='auto_skill')assert(totalRounds>=current.rounds.length,'The schedule cannot remove rounds already started.');}
- return{mode,recordScores,totalRounds};
+ const mixedRounds=mode==='auto_skill'?(a.mixedRounds===undefined?current?.mixedRounds??0:a.mixedRounds):0;
+ assert(typeof mixedRounds==='number'&&Number.isInteger(mixedRounds)&&mixedRounds>=0&&mixedRounds<=50,'Choose between 0 and 50 mixed rounds.');
+ if(current?.rounds.length)assert(mixedRounds===(current.mixedRounds??0),'Choose mixed rounds before starting play.');
+ return{mode,recordScores,totalRounds,...(mixedRounds?{mixedRounds}:{})};
 }
 export function validateScore(value:unknown,format:Scoring,fixedPoints=16,points=false):[number,number]{assert(Array.isArray(value)&&value.length===2,'Enter both scores.');const [a,b]=value;assert(Number.isInteger(a)&&Number.isInteger(b)&&a>=0&&b>=0&&a<=99&&b<=99,'Scores must be whole numbers from 0 to 99.');if(format==='fixed'){
  assert(a+b===fixedPoints,'The team scores must add up to '+fixedPoints+'.');
@@ -161,14 +165,20 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
   stopPodium();
   if(a.ranking!==undefined)s.ranking=rankingMethod(a.ranking,s.mode??'auto_skill');
   syncStartingSkills(s);
-  const visibility=leaderboardVisibility(a.visibility),limit=leaderboardLimit(a.limit??s.leaderboardLimit??8);assert(s.recordScores!==false||visibility==='off','Turn on score recording before enabling the leaderboard.');s.leaderboardFields=leaderboardFields(a.fields===undefined?s.leaderboardFields:a.fields,visibility);if(pointsMode(s.mode))s.leaderboardFields.strength=false;s.leaderboardVisibility=visibility;s.leaderboardLimit=limit;audit('leaderboardVisibility','Leaderboard settings updated');
+  const visibility=leaderboardVisibility(a.visibility),limit=leaderboardLimit(a.limit??s.leaderboardLimit??8);assert(s.recordScores!==false||visibility==='off','Turn on score recording before enabling the leaderboard.');
+  s.leaderboardFields=leaderboardFields(a.fields===undefined?s.leaderboardFields:a.fields,visibility);
+  // Changing the audience must not silently widen a previous opt-in.
+  if(pointsMode(s.mode)||(a.fields===undefined&&s.leaderboardVisibility!==visibility))s.leaderboardFields.strength=false;
+  s.leaderboardVisibility=visibility;s.leaderboardLimit=limit;audit('leaderboardVisibility','Leaderboard settings updated');
  }else if(a.type==='renameSession'){
   hostOnly();s.title=cleanTitle(a.title);audit('renameSession','Session name updated');
  }else if(a.type==='settings'){
   hostOnly();active();
   const opts={...settings(a,s),...playOptions(a,s)};
   const changed=s.courts!==opts.courts||s.scoring!==opts.scoring||s.mode!==opts.mode||s.recordScores!==opts.recordScores||s.totalRounds!==opts.totalRounds;
+  if(s.mode!==opts.mode&&opts.mode==='auto_skill'&&s.leaderboardVisibility!=='off')s.ranking='strength';
   Object.assign(s,opts);
+  if(!opts.mixedRounds)delete s.mixedRounds;
   if(!pointsMode(s.mode)){delete s.fixedPoints;delete s.restPoints;}
   else s.leaderboardFields={...s.leaderboardFields,record:s.leaderboardFields?.record??true,strength:false};
   if(s.mode!=='auto_skill')delete s.ranking;
@@ -184,7 +194,7 @@ export function applyAction(original:Session,actor:string,a:Action,now=Date.now(
    if(s.mode==='balanced'&&(s.rounds.length||!s.upcomingRounds?.length))prepareBalanced(s,now);
    assert(s.upcomingRounds?.length,'No future round is ready. Add four ready players or extend the schedule in Settings.');
    const next=s.upcomingRounds.shift()!;next.startedAt=now;next.matches.forEach(m=>{m.status='playing';});allocateRound(s.players,next,now);s.rounds.push(next);
-  }else s.rounds.push({...schedule(s.players,s.courts,s.rounds,s.seed,now,s.mode,s.restPoints),scoring:s.scoring,recordScores:s.recordScores!==false});
+  }else s.rounds.push({...schedule(s.players,s.courts,s.rounds,s.seed,now,s.mode,s.restPoints,s.mixedRounds),scoring:s.scoring,recordScores:s.recordScores!==false});
   s.status='live';audit('round',`Round ${s.rounds.length} started`);
  }else if(['submit','confirm','dispute','override','void'].includes(a.type)){
   const r=s.rounds.find(r=>r.matches.some(m=>m.id===a.matchId)),m=r?.matches.find(m=>m.id===a.matchId);assert(m&&r,'Match not found.',404);const current=r.number===s.rounds.length&&s.status!=='ended';assert(host||current,'Only the host or a co-host can edit previous rounds.',403);assert(r.recordScores!==false,'Score recording is turned off for this round.');assert(a.matchVersion===m.version,'This result has changed. Review the latest score and try again.',409);

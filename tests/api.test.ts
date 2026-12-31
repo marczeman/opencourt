@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {api,hash} from '../server/api';
 import {winningTeam,resultLabel,podiumGroups,revealTime} from '../src/engine/display';
 import {summaryRows} from '../src/session-summary';
+import {resultMessage} from '../src/result-message';
 // @ts-expect-error Local Node SQLite adapter implements the D1 interface.
 import {localDatabase} from '../server/local-db.mjs';
 const origin='http://localhost';
@@ -12,6 +13,67 @@ async function setup(n=8,options:any={}){const d=await context(),host=await d.de
  const read=async(cookie=host)=>(await d.call(cookie,path)).session;
  const act=async(body:any,cookie=host)=>{const r=await d.call(cookie,path+'/action',{...body,revision:(await read(cookie)).revision});if(r.status===200)view=r.session;return r;};
  return{...d,host,guest,created,path,read,act,get view(){return view;}};}
+
+test('mixed opening is opt-in, validated and locked after starting, and feeds strength ranking',async()=>{
+ const d=await setup(13,{courts:3});
+ try{
+  assert.equal(d.view.ranking,'strength');
+  assert.equal(d.view.mixedRounds??0,0);
+  const settings={type:'settings',courts:3,title:'Mixed evening',scoring:'11',mixedRounds:2};
+  for(const mixedRounds of [-1,1.2,51,null,'3']){
+   assert.equal((await d.act({...settings,mixedRounds})).status,400);
+  }
+  assert.equal((await d.act(settings,d.guest)).status,403);
+  assert.equal((await d.act(settings)).status,200);
+  assert.equal((await d.read(d.guest)).mixedRounds,2);
+  await d.act({type:'round'});
+  assert.equal((await d.act({...settings,mixedRounds:1})).status,400);
+  for(let round=0;round<2;round++){
+   for(const m of d.view.rounds[round].matches)
+    await d.act({type:'submit',matchId:m.id,matchVersion:1,score:[11,m.court]},d.guest);
+   assert.equal((await d.act({type:'round'})).status,200);
+   assert.ok(d.view.players.some((p:any)=>p.skill>3));
+  }
+  const skill=(id:string)=>d.view.players.find((p:any)=>p.id===id).skill;
+  const groups=d.view.rounds[2].matches.map((m:any)=>m.teams.flat().map(skill));
+  assert.ok(Math.max(...groups[0])<=Math.min(...groups[1]));
+  assert.ok(Math.max(...groups[1])<=Math.min(...groups[2]));
+  assert.equal(d.view.players.filter((p:any)=>p.rested===1).length,3);
+ }finally{d.DB.raw.close();}
+});
+
+test('shares respect hidden ranks, ties, private ratings and results links',async()=>{
+ const d=await setup(12,{courts:3,mixedRounds:3,leaderboardVisibility:'full_blur',leaderboardFields:{strength:true,record:true,blur:{top:2,bottom:2}}});
+ try{
+  assert.equal(d.view.mixedRounds,3);
+  await d.act({type:'round'});
+  for(const m of d.view.rounds[0].matches)
+   await d.act({type:'submit',matchId:m.id,matchVersion:1,score:[11,m.court]});
+  await d.act({type:'end'});
+  const guest=await d.read(d.guest);
+  const display=(await d.call(d.guest,d.path+'/display')).display;
+  assert.deepEqual(guest.leaderboard,display.board);
+  assert.equal(guest.leaderboard.entries.length,8);
+  assert.ok(guest.leaderboard.entries.every((p:any)=>p.estimate&&p.rank>2&&p.rank<11));
+  assert.ok(guest.players.every((p:any)=>p.skill===undefined));
+  const privateUrl=origin+'/?session='+guest.code+'#host=secret';
+  const safe=resultMessage(d.view,privateUrl);
+  assert.equal(safe.restricted,true);
+  assert.equal(resultMessage(guest,origin,true).text,safe.text);
+  assert.ok(!safe.text.includes('🥇')&&!safe.text.includes('secret'));
+  const announced=resultMessage(d.view,privateUrl,true).text;
+  assert.equal(announced.match(/🥇/gu)?.length,2);
+  assert.equal(announced.match(/🥉/gu)?.length,2);
+  assert.ok(!announced.includes('🥈')&&!announced.includes('secret'));
+  assert.ok(announced.endsWith(origin+'/?session='+guest.code+'&tab=results'));
+  await d.act({type:'leaderboardVisibility',visibility:'top_half',fields:{record:false,strength:true}});
+  const half=(await d.read(d.guest)).leaderboard.entries;
+  assert.equal(half.length,6);
+  assert.ok(half.every((p:any)=>p.estimate&&p.wins===undefined));
+  await d.act({type:'leaderboardVisibility',visibility:'off'});
+  assert.ok(!resultMessage(d.view,origin,true).text.includes('Player'));
+ }finally{d.DB.raw.close();}
+});
 
 test('only organisers can start a final reveal and only the display gets the unblurred standings',async()=>{
  const d=await setup(8,{leaderboardVisibility:'full_blur',displayLeaderboard:false});
@@ -147,6 +209,8 @@ test('public record and estimate options apply after the cutoff and never change
    }
    assert.ok(d.view.leaderboard.entries.every((r:any)=>typeof r.wins==='number'));
    await d.act({...update,visibility:'full'});
+   assert.ok((await d.read(d.guest)).leaderboard.entries.every((r:any)=>typeof r.estimate==='number'));
+   await d.act({type:'leaderboardVisibility',visibility:'top_half'});
    assert.ok((await d.read(d.guest)).leaderboard.entries.every((r:any)=>r.estimate===undefined));
    await d.act({type:'leaderboardVisibility',visibility:'top_n',limit:3});
    assert.equal((await d.read(d.guest)).leaderboard.entries[0].estimate,undefined);
@@ -424,7 +488,7 @@ test('strength ranking ignores roster and arrival estimates even when submitted 
 });
 
 test('changing ranking replays results from equal starts and restores pre-existing seeds privately',async()=>{
- const d=await setup(4,{roster:[1,2,5,6].map((skill,i)=>({name:'Player '+i,skill}))});
+ const d=await setup(4,{ranking:'win_percentage',roster:[1,2,5,6].map((skill,i)=>({name:'Player '+i,skill}))});
  try{
   await d.act({type:'round'});
   const m=d.view.rounds[0].matches[0];

@@ -46,7 +46,7 @@ export function leaderboardView(session:Session,isHost:boolean):LeaderboardView|
  if(pointsMode(session.mode))board.points=true;
  if(session.mode==='auto_skill'&&session.ranking==='strength')board.ranking='strength';
  if(isHost||!board.entries.length)return board;
- const showEstimate=!board.points&&session.leaderboardVisibility==='top_n'&&session.leaderboardFields?.strength===true;
+ const showEstimate=!board.points&&session.leaderboardFields?.strength===true;
  const contributions=showEstimate&&session.mode==='balanced'?fit(session):null;
  board.entries=board.entries.map(({wins,losses,draws,...row})=>{
   const i=session.players.findIndex(p=>p.id===row.playerId);
@@ -61,7 +61,14 @@ function rankedSubset(session:Session,isHost:boolean):LeaderboardView|null{
  if(visibility==='off')return null;
  if(!isHost&&visibility==='none')return null;
  const all=calculateLeaderboard(session);
- if(isHost||visibility==='full')return{entries:all,hasResults:all.length>0,cutoffTied:false};
+ return isHost?{entries:all,hasResults:all.length>0,cutoffTied:false}:publicStandings(session,all);
+}
+
+// Apply the same cutoff and tie rules to hosts' share previews and participant views.
+export function publicStandings(session:Pick<Session,'leaderboardVisibility'|'leaderboardLimit'|'leaderboardFields'>,all:LeaderboardView['entries']):LeaderboardView|null{
+ const visibility=session.leaderboardVisibility??'none';
+ if(visibility==='off'||visibility==='none')return null;
+ if(visibility==='full')return{entries:all,hasResults:all.length>0,cutoffTied:false};
  if(visibility==='full_blur'){
   // Send only visible rows and counts. Never identify a hidden player by their position.
   const counts=session.leaderboardFields?.blur??{top:3,bottom:3};

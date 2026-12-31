@@ -30,7 +30,7 @@ export async function api(request:Request,env:{DB:Database}):Promise<Response>{
   let body:any={};
   if(request.method==='POST'){const raw=await request.text();if(raw.length>24000)throw new AppError('This request is too large.',413);try{body=JSON.parse(raw);}catch{throw new AppError('Invalid request.');}if(!body||typeof body!=='object'||Array.isArray(body))throw new AppError('Invalid request.');}
   if(path==='/api/sessions'&&request.method==='POST'){
-   const options=playOptions(body as Action),config={...settings(body as Action),...options,ranking:rankingMethod(body.ranking,options.mode),leaderboardVisibility:leaderboardVisibility(options.recordScores?(body.leaderboardVisibility??'top_half'):'off'),leaderboardLimit:leaderboardLimit(body.leaderboardLimit??8)},title=cleanTitle(body.title||defaultSessionName()),now=Date.now(),recovery=token();
+   const options=playOptions(body as Action),config={...settings(body as Action),...options,ranking:rankingMethod(body.ranking===undefined&&body.leaderboardVisibility==='off'?'win_percentage':body.ranking,options.mode),leaderboardVisibility:leaderboardVisibility(options.recordScores?(body.leaderboardVisibility??'top_half'):'off'),leaderboardLimit:leaderboardLimit(body.leaderboardLimit??8)},title=cleanTitle(body.title||defaultSessionName()),now=Date.now(),recovery=token();
    const fields=leaderboardFields(body.leaderboardFields,config.leaderboardVisibility);
    if(pointsMode(options.mode))fields.strength=false;
    const count=await env.DB.prepare("SELECT COUNT(*) AS n FROM sessions WHERE created_at > ? AND json_extract(state, '$.host') = ?").bind(now-86400000,actor).first<{n:number}>();
